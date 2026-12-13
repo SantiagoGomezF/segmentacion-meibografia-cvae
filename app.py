@@ -279,20 +279,80 @@ st.markdown(
         border-color: var(--mv-teal-dark);
     }
 
-    div[data-testid="stMetric"] {
+    /* Tarjetas de métricas: contraste explícito para evitar valores blancos
+       sobre tarjetas blancas en distintos temas/versiones de Streamlit. */
+    .mv-kpi-card {
         background: #FFFFFF;
         border: 1px solid var(--mv-line);
         border-radius: 13px;
-        padding: 1rem 1.1rem;
-        box-shadow: 0 3px 12px rgba(24, 59, 78, 0.035);
+        padding: 1rem 1.15rem;
+        min-height: 112px;
+        box-shadow: 0 3px 12px rgba(24, 59, 78, 0.045);
     }
 
-    div[data-testid="stMetricLabel"] {
-        color: var(--mv-muted);
+    .mv-kpi-label {
+        color: #607681 !important;
+        font-size: 0.77rem;
+        font-weight: 750;
+        letter-spacing: 0.055em;
+        text-transform: uppercase;
+        margin-bottom: 0.35rem;
     }
 
-    div[data-testid="stTabs"] button {
-        font-weight: 650;
+    .mv-kpi-value {
+        color: #183B4E !important;
+        font-size: clamp(1.8rem, 3vw, 2.25rem);
+        line-height: 1.15;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .mv-kpi-caption {
+        color: #607681 !important;
+        font-size: 0.76rem;
+        margin-top: 0.3rem;
+    }
+
+    /* Contraste de pestañas en estado seleccionado y no seleccionado. */
+    div[data-testid="stTabs"] [role="tablist"] {
+        gap: 0.35rem;
+        border-bottom: 1px solid #DCE5E8;
+    }
+
+    div[data-testid="stTabs"] button[role="tab"] {
+        color: #405B66 !important;
+        background: #F4F7F8 !important;
+        border: 1px solid #DCE5E8 !important;
+        border-bottom: 0 !important;
+        border-radius: 10px 10px 0 0 !important;
+        font-weight: 700 !important;
+        padding: 0.62rem 0.95rem !important;
+        opacity: 1 !important;
+    }
+
+    div[data-testid="stTabs"] button[role="tab"] *,
+    div[data-testid="stTabs"] button[role="tab"] p,
+    div[data-testid="stTabs"] button[role="tab"] span {
+        color: #405B66 !important;
+        opacity: 1 !important;
+    }
+
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+        color: #11665F !important;
+        background: #FFFFFF !important;
+        border-color: #B9D7D2 !important;
+    }
+
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+        color: #11665F !important;
+    }
+
+    div[data-testid="stTabs"] button[role="tab"]:focus,
+    div[data-testid="stTabs"] button[role="tab"]:focus-visible {
+        outline: 2px solid #167C75 !important;
+        outline-offset: 2px !important;
     }
 
     div[data-testid="stDataFrame"] {
@@ -680,8 +740,26 @@ if result is not None and result.get("key") == current_key:
     if result["metrics"] is not None:
         st.markdown("**Indicadores principales de concordancia**")
         metric_col1, metric_col2, metric_note = st.columns([1, 1, 1.45], gap="medium")
-        metric_col1.metric("Coeficiente Dice", f"{result['metrics']['dice']:.4f}")
-        metric_col2.metric("Intersection over Union (IoU)", f"{result['metrics']['iou']:.4f}")
+        metric_col1.markdown(
+            f"""
+            <div class="mv-kpi-card">
+                <div class="mv-kpi-label">Coeficiente Dice</div>
+                <div class="mv-kpi-value">{result['metrics']['dice']:.4f}</div>
+                <div class="mv-kpi-caption">Concordancia entre las máscaras</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        metric_col2.markdown(
+            f"""
+            <div class="mv-kpi-card">
+                <div class="mv-kpi-label">Intersection over Union (IoU)</div>
+                <div class="mv-kpi-value">{result['metrics']['iou']:.4f}</div>
+                <div class="mv-kpi-caption">Solapamiento de las regiones</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         with metric_note:
             st.markdown(
                 "<div class='mv-note'>"
