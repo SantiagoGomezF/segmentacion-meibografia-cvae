@@ -1,172 +1,251 @@
 # Segmentación automatizada de meibografías mediante CVAE
 
-Aplicación Streamlit para desplegar los dos modelos del proyecto:
+Aplicación web experimental desarrollada con **Streamlit** para desplegar dos modelos de Autoencoders Variacionales Condicionados (CVAE) entrenados para tareas de segmentación en imágenes infrarrojas de meibografía:
 
-- **V3:** segmentación glandular.
-- **V4:** segmentación de la región palpebral.
+- **CVAE V3:** segmentación de las estructuras glandulares de Meibomio.
+- **CVAE V4:** segmentación de la región palpebral.
+
+La aplicación permite cargar una meibografía, seleccionar la tarea de segmentación y generar una máscara. De manera opcional, se puede proporcionar una máscara de referencia experta para calcular métricas de concordancia y visualizar los aciertos y errores de la predicción.
+
+> **Alcance:** esta es una herramienta académica y experimental. Sus resultados no constituyen un diagnóstico médico ni sustituyen la revisión de personal experto.
+
+## Funcionalidades
+
+- Carga de meibografías en formatos PNG, JPG, JPEG y TIFF.
+- Carga opcional de una máscara de referencia experta.
+- Selección entre segmentación glandular (V3) y segmentación palpebral (V4).
+- Generación determinista de máscaras mediante el prior condicionado de cada CVAE.
+- Visualización de la imagen original, la máscara binaria y la superposición.
+- Cuando se proporciona una referencia válida, cálculo de Dice e IoU, conteo de TP, FP, FN y TN, y visualización del mapa de concordancia y errores.
+- Descarga de las máscaras generadas en formato PNG, tanto continuas como binarias.
 
 ## Estructura del repositorio
 
 ```text
 segmentacion-meibografia-cvae/
+├── .gitattributes
+├── .gitignore
 ├── app.py
 ├── inference.py
 ├── models.py
+├── prepare_checkpoints.py
 ├── requirements.txt
 ├── README.md
 └── weights/
-    ├── .gitkeep
+    ├── README.txt
     ├── cvae_mejor_modelo_glandulas.pth
     └── cvae_mejor_modelo_parpado.pth
 ```
 
-Los archivos `.pth` no se incluyen en este paquete porque deben copiarse
-desde los checkpoints finales generados y validados en Google Colab.
+### Descripción de los archivos
 
-## 1. Preparar los checkpoints
+| Archivo o directorio | Función |
+|---|---|
+| `app.py` | Interfaz de usuario, carga de archivos, selección de tarea, ejecución y presentación de resultados. |
+| `inference.py` | Preprocesamiento, carga de checkpoints, inferencia, generación de visualizaciones y cálculo de métricas. |
+| `models.py` | Definición de las arquitecturas CVAE V3 y V4. |
+| `prepare_checkpoints.py` | Conversión opcional de checkpoints completos de entrenamiento a versiones reducidas para inferencia. |
+| `requirements.txt` | Dependencias y versiones utilizadas por la aplicación. |
+| `.gitattributes` | Configuración de Git LFS para los archivos `.pth`. |
+| `weights/` | Checkpoints finales utilizados por los modelos. |
 
-Descarga los dos checkpoints completos desde la carpeta `Base de Datos` de
-Google Drive. Antes de subirlos al repositorio, conviene retirar el estado del
-optimizador y el historial, ya que la aplicación solo necesita `model_state_dict`
-y `latent_dim`.
+## Checkpoints y Git LFS
 
-Ejecuta el script de reducción desde la raíz del proyecto:
+Los dos checkpoints finales **ya forman parte del repositorio**, dentro de `weights/`, y se almacenan mediante **Git Large File Storage (Git LFS)**:
 
-```bash
-python prepare_checkpoints.py ruta/cvae_mejor_modelo_glandulas.pth weights/cvae_mejor_modelo_glandulas.pth
-python prepare_checkpoints.py ruta/cvae_mejor_modelo_parpado.pth weights/cvae_mejor_modelo_parpado.pth
+| Archivo | Tarea | Tamaño aproximado |
+|---|---|---:|
+| `weights/cvae_mejor_modelo_glandulas.pth` | V3 — segmentación glandular | 73.47 MiB |
+| `weights/cvae_mejor_modelo_parpado.pth` | V4 — segmentación palpebral | 62.22 MiB |
+
+El archivo `.gitattributes` debe incluir la regla:
+
+```text
+*.pth filter=lfs diff=lfs merge=lfs -text
 ```
 
-El script conserva los pesos y los metadatos de inferencia, y elimina
-`optimizer_state_dict` e `historial`, que no se usan en la aplicación.
+### Clonar el repositorio y recuperar los pesos
 
-| Checkpoint final esperado | Modelo |
-|---|---|
-| `weights/cvae_mejor_modelo_glandulas.pth` | V3 glandular |
-| `weights/cvae_mejor_modelo_parpado.pth` | V4 palpebral |
-
-No utilices los archivos de historial `.npy` como pesos del modelo.
-
-Los pesos float32 sin optimizador ocupan aproximadamente 73.5 MiB para V3 y
-62.2 MiB para V4. GitHub muestra advertencias para archivos de más de 50 MiB,
-bloquea archivos mayores de 100 MiB y limita a 25 MiB la carga desde el navegador.
-Por eso el repositorio incluye `.gitattributes` para tratar los `.pth` con Git
-LFS. Desde una terminal con Git LFS instalado, inicialízalo y sube los pesos:
+Para trabajar localmente, instala Git y Git LFS. Después ejecuta:
 
 ```bash
 git lfs install
-git add .gitattributes
-git add weights/*.pth
-git commit -m "Add inference checkpoints"
-git push
+git clone https://github.com/SantiagoGomezF/segmentacion-meibografia-cvae.git
+cd segmentacion-meibografia-cvae
+git lfs pull
 ```
 
-## 2. Compatibilidad de entrada
+`git lfs pull` descarga el contenido real de los checkpoints administrados por LFS. Sin este paso, una copia local podría contener únicamente los archivos puntero de Git LFS.
 
-Los cuadernos V3 y V4 utilizan el mismo preprocesamiento:
+### Preparar o reemplazar checkpoints
 
-1. Conversión de la imagen a escala de grises con PIL (`convert("L")`).
-2. Validación de dimensiones exactas de 640 × 1280 píxeles (alto × ancho).
-3. Conversión a `float32` y normalización dividiendo entre 255.
-4. No se redimensiona, filtra, recorta ni binariza la meibografía.
+Este procedimiento es opcional y solo se necesita cuando se desea sustituir los pesos desplegados por otros checkpoints de entrenamiento. La aplicación en ejecución utiliza los dos archivos finales ubicados en `weights/`.
 
-Por esta razón, la aplicación rechaza imágenes de otras dimensiones en lugar
-de redimensionarlas silenciosamente.
+Los checkpoints completos guardados durante el entrenamiento pueden incluir estados del optimizador e historiales que no son necesarios para la inferencia. `prepare_checkpoints.py` conserva `model_state_dict` y los metadatos de inferencia definidos en el script, y omite `optimizer_state_dict` e `historial`.
 
-La máscara de referencia, si se proporciona, pasa por la misma conversión a
-grises y normalización. No se binariza antes de la comparación.
+Desde la raíz del repositorio, ejecuta el script con la ruta del checkpoint completo y la ruta de destino:
 
-## 3. Inferencia
+```bash
+python prepare_checkpoints.py "ruta/cvae_mejor_modelo_glandulas.pth" "weights/cvae_mejor_modelo_glandulas.pth"
+python prepare_checkpoints.py "ruta/cvae_mejor_modelo_parpado.pth" "weights/cvae_mejor_modelo_parpado.pth"
+```
 
-La aplicación utiliza el prior condicionado de cada CVAE en modo determinista
-(`z = mu_p`), el mismo procedimiento que se empleó para la generación durante
-la validación y la evaluación de los checkpoints.
+Después de generar o reemplazar los archivos, súbelos con Git LFS. Si el seguimiento de `*.pth` todavía no está configurado en el repositorio, inicialízalo una vez:
 
-La máscara generada es continua en `[0, 1]`. Para mostrar la máscara binaria y
-calcular las métricas se aplica un umbral fijo de `0.50`.
+```bash
+git lfs install
+git lfs track "*.pth"
+```
 
-## 4. Métricas
+A continuación, registra los archivos y publica los cambios:
 
-Cuando se carga una máscara de referencia, se calculan Dice e IoU sobre las
-máscaras binarias:
+```bash
+git add .gitattributes
+git add weights/*.pth
+git commit -m "Update CVAE inference checkpoints"
+git push origin main
+```
 
-- `TP`: píxeles positivos tanto en referencia como en predicción.
-- `FP`: píxeles positivos en predicción y negativos en referencia.
-- `FN`: píxeles positivos en referencia y negativos en predicción.
+Se puede comprobar qué archivos están administrados por LFS mediante:
 
-La aplicación también muestra un mapa de errores: TP en verde, FP en rojo y
-FN en azul. Si ambas máscaras no contienen píxeles positivos, Dice e IoU se
-definen como 1, siguiendo la convención de los cuadernos.
+```bash
+git lfs ls-files
+```
 
-## 5. Ejecución local
+No se deben utilizar los archivos de historial `.npy` como pesos del modelo. Tampoco es necesario incluir los cuadernos completos de entrenamiento en el repositorio de despliegue para ejecutar la aplicación.
 
-Se recomienda usar Python 3.11 o superior compatible con la versión de
-PyTorch seleccionada.
+## Compatibilidad y preprocesamiento de entrada
+
+Los cuadernos V3 y V4 utilizan el mismo preprocesamiento para la meibografía:
+
+1. Apertura de la imagen y conversión a escala de grises mediante PIL (`convert("L")`).
+2. Validación de las dimensiones exactas: **1280 píxeles de ancho × 640 píxeles de alto**.
+3. Conversión a `float32` y normalización dividiendo los valores de intensidad entre 255, para obtener datos en el intervalo `[0, 1]`.
+4. Construcción del tensor de entrada con forma `[1, 1, 640, 1280]`.
+
+La aplicación **no redimensiona, filtra, recorta ni binariza automáticamente** la meibografía. Por tanto, rechaza imágenes con dimensiones diferentes de 1280 × 640 píxeles para conservar las condiciones de entrada utilizadas durante el entrenamiento.
+
+Si se proporciona una máscara de referencia, también debe tener dimensiones de 1280 × 640 píxeles. Se convierte a escala de grises y se normaliza, pero no se binariza durante el preprocesamiento. La comparación binaria se realiza posteriormente mediante el umbral descrito en la sección de métricas.
+
+Para que la evaluación sea válida, la máscara experta debe corresponder a la misma meibografía y estar espacialmente alineada con ella. La región positiva debe estar codificada con intensidades iguales o superiores al umbral de binarización después de la normalización.
+
+## Inferencia
+
+La aplicación reconstruye la arquitectura correspondiente a la tarea seleccionada y carga el `model_state_dict` del checkpoint asociado:
+
+- V3 utiliza `cvae_mejor_modelo_glandulas.pth`.
+- V4 utiliza `cvae_mejor_modelo_parpado.pth`.
+
+La generación se realiza en modo determinista mediante la media del prior condicionado:
+
+\[
+z = \mu_p
+\]
+
+Este procedimiento reproduce el criterio utilizado para generar las máscaras durante la validación de los modelos. La salida del modelo es una máscara continua con valores en `[0, 1]`. Para obtener la máscara binaria y realizar la evaluación se aplica un umbral fijo de **0.50**.
+
+## Métricas y visualización de errores
+
+Las métricas se calculan únicamente cuando se carga una máscara de referencia válida. Tanto la referencia como la predicción se umbralizan en 0.50 antes de calcular los indicadores.
+
+- **TP (verdaderos positivos):** píxeles positivos tanto en la referencia como en la predicción.
+- **FP (falsos positivos):** píxeles positivos en la predicción y negativos en la referencia.
+- **FN (falsos negativos):** píxeles positivos en la referencia y negativos en la predicción.
+- **TN (verdaderos negativos):** píxeles negativos tanto en la referencia como en la predicción.
+
+El coeficiente Dice y la intersección sobre unión (IoU) se calculan como:
+
+\[
+\mathrm{Dice} = \frac{2TP}{2TP + FP + FN}
+\]
+
+\[
+\mathrm{IoU} = \frac{TP}{TP + FP + FN}
+\]
+
+Cuando ambas máscaras no contienen píxeles positivos, la implementación asigna 1.0 a Dice e IoU, siguiendo la convención adoptada en los cuadernos.
+
+El mapa de concordancia y errores utiliza la siguiente convención:
+
+| Componente | Color |
+|---|---|
+| TP | Verde |
+| FP | Rojo |
+| FN | Azul |
+
+La aplicación presenta los indicadores de concordancia y el conteo de píxeles, además de la máscara de referencia y el mapa de errores. Si no se carga una máscara experta, se genera y visualiza la segmentación, pero no se calculan Dice ni IoU.
+
+## Ejecución local
+
+Se recomienda utilizar **Python 3.11** y una versión de Python compatible con las dependencias fijadas en `requirements.txt`.
+
+### 1. Crear un entorno virtual
 
 ```bash
 python -m venv .venv
 ```
 
-En Windows:
+En Windows, desde Git Bash:
 
 ```bash
-.venv\Scripts\activate
+source .venv/Scripts/activate
 ```
 
-En macOS/Linux:
+En Windows, desde PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+En macOS o Linux:
 
 ```bash
 source .venv/bin/activate
 ```
 
-Instala las dependencias:
+### 2. Instalar las dependencias
 
 ```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Inicia la aplicación desde la raíz del repositorio:
+El archivo `requirements.txt` configura PyTorch para CPU y fija las dependencias utilizadas por la aplicación.
+
+### 3. Iniciar Streamlit
+
+Ejecuta desde la raíz del repositorio:
 
 ```bash
 streamlit run app.py
 ```
 
-## 6. Despliegue en Streamlit Community Cloud
+## Despliegue en Streamlit Community Cloud
 
-1. Sube `app.py`, `models.py`, `inference.py`, `requirements.txt` y la carpeta
-   `weights/` a la rama configurada en Streamlit.
-2. En Streamlit Community Cloud, conserva `app.py` como archivo principal
-   (entrypoint).
-3. Los cambios en el repositorio se reflejan en el despliegue.
-4. Si modificas `requirements.txt`, Community Cloud reinstalará las dependencias.
+La aplicación se despliega desde el repositorio de GitHub con la siguiente configuración:
 
-### Sobre el tamaño de los checkpoints
+| Parámetro | Valor |
+|---|---|
+| Repositorio | `SantiagoGomezF/segmentacion-meibografia-cvae` |
+| Rama | `main` |
+| Archivo principal (entrypoint) | `app.py` |
 
-GitHub advierte sobre archivos de más de 50 MiB y bloquea archivos individuales
-mayores de 100 MiB en repositorios Git ordinarios. La carga desde la interfaz
-web tiene un límite de 25 MiB por archivo. Si alguno de los checkpoints supera
-esos tamaños, considera Git LFS o un almacenamiento externo accesible desde la
-aplicación. Streamlit Community Cloud documenta compatibilidad con repositorios
-que usan Git LFS.
+La carpeta `weights/` debe permanecer en el repositorio y contener los dos checkpoints administrados mediante Git LFS. Los archivos de código y dependencias necesarios para la ejecución deben estar en la rama desplegada.
 
-No subas los cuadernos de entrenamiento completos al repositorio de despliegue
-si no son necesarios para ejecutar la aplicación; basta con el código de
-arquitectura y los pesos finales.
+Cuando se actualiza el código en GitHub, Streamlit Community Cloud puede detectar el cambio y actualizar la aplicación. Si se necesita forzar la actualización del entorno desplegado, se puede utilizar la opción **Reboot app** desde la administración de la aplicación.
 
-## 7. Consideración de recursos
+Para la presentación visual de la interfaz se recomienda seleccionar el tema **Light** en las opciones de apariencia de Streamlit. La preferencia de tema puede depender de la configuración de visualización del usuario.
 
-La aplicación ejecuta inferencia en CPU para facilitar el despliegue y mantiene
-en caché un solo modelo a la vez. Los CVAE tienen aproximadamente 19,25 millones
-de parámetros (V3) y 16,30 millones (V4), por lo que el tiempo de procesamiento
-puede ser mayor que en Google Colab. Si el servicio alcanza los límites de
-memoria o CPU de Community Cloud, será necesario optimizar la ejecución o
-utilizar un entorno de despliegue con más recursos.
+## Consideraciones de ejecución y recursos
 
-La métrica binaria interpreta como foreground los píxeles de la máscara con
-intensidad normalizada mayor o igual a 0.50. Comprueba que la codificación de
-la máscara experta use valores altos/blancos para la región positiva.
+- La inferencia se ejecuta en **CPU** para facilitar el despliegue en Streamlit Community Cloud.
+- La aplicación mantiene en caché una instancia del modelo seleccionado para evitar cargar repetidamente sus pesos durante las interacciones.
+- Los modelos tienen aproximadamente 19.25 millones de parámetros (V3) y 16.30 millones (V4). El tiempo de procesamiento puede ser mayor que en Google Colab y depende de los recursos disponibles en el entorno de ejecución.
+- La aplicación requiere imágenes y máscaras de 1280 × 640 píxeles; no adapta automáticamente dimensiones distintas.
+- La evaluación depende de que la máscara de referencia corresponda a la imagen y represente correctamente la región positiva.
 
-## Alcance
+Si el servicio alcanza los límites de memoria o CPU del entorno de despliegue, puede ser necesario optimizar la ejecución o utilizar una infraestructura con mayores recursos.
 
-Esta aplicación es un prototipo académico de despliegue. No reemplaza la
-revisión experta ni constituye una herramienta de diagnóstico.
+## Alcance y uso responsable
+
+Esta aplicación constituye un prototipo académico para el despliegue y la evaluación experimental de los modelos CVAE V3 y V4. Las máscaras generadas y las métricas dependen de la calidad, las dimensiones y la compatibilidad de los datos de entrada. Los resultados deben revisarse y no deben interpretarse como diagnóstico, recomendación ni decisión clínica.
