@@ -21,14 +21,15 @@ from inference import (
     to_grayscale_png,
 )
 
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 # Configuración general
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 
 st.set_page_config(
-    page_title="Segmentación de meibografía mediante CVAE",
+    page_title="Análisis de meibografía | CVAE",
     page_icon="🔬",
     layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -39,32 +40,311 @@ MODEL_OPTIONS = {
         "task": "glandular",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_glandulas.pth",
         "description": (
-            "CVAE V3: generación de la máscara correspondiente a las "
-            "glándulas de Meibomio."
+            "Generación de la máscara correspondiente a las glándulas "
+            "de Meibomio."
         ),
+        "short_description": "Identificación de estructuras glandulares",
+        "icon": "🧬",
+        "version": "V3",
     },
     "Segmentación de la región palpebral (V4)": {
         "task": "palpebral",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_parpado.pth",
         "description": (
-            "CVAE V4: generación de la máscara correspondiente a la "
-            "región palpebral."
+            "Generación de la máscara correspondiente a la región palpebral."
         ),
+        "short_description": "Delimitación de la región palpebral",
+        "icon": "👁️",
+        "version": "V4",
     },
 }
 
 
-@st.cache_resource(max_entries=1, show_spinner="Cargando arquitectura y pesos del modelo...")
+# -----------------------------------------------------------------------------
+# Estilos visuales
+# -----------------------------------------------------------------------------
+
+st.markdown(
+    """
+    <style>
+    :root {
+        --mv-ink: #183B4E;
+        --mv-teal: #167C75;
+        --mv-teal-dark: #11665F;
+        --mv-mint: #DCEFEB;
+        --mv-bg: #F4F7F8;
+        --mv-muted: #607681;
+        --mv-line: #DCE5E8;
+        --mv-white: #FFFFFF;
+    }
+
+    .stApp {
+        background: var(--mv-bg);
+        color: var(--mv-ink);
+    }
+
+    [data-testid="stHeader"] {
+        background: rgba(244, 247, 248, 0.92);
+    }
+
+    .block-container {
+        max-width: 1440px;
+        padding-top: 2rem;
+        padding-bottom: 3.5rem;
+    }
+
+    h1, h2, h3, h4 {
+        color: var(--mv-ink);
+        letter-spacing: -0.025em;
+    }
+
+    p, li, label, [data-testid="stMarkdownContainer"] {
+        line-height: 1.55;
+    }
+
+    .mv-hero {
+        background: linear-gradient(118deg, #183B4E 0%, #205B66 58%, #167C75 100%);
+        border-radius: 22px;
+        padding: 2rem 2.2rem;
+        color: #FFFFFF;
+        margin-bottom: 1.2rem;
+        box-shadow: 0 12px 30px rgba(24, 59, 78, 0.12);
+    }
+
+    .mv-brand-row {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 1.15rem;
+    }
+
+    .mv-brand-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.35rem;
+        height: 2.35rem;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.16);
+        font-size: 1.25rem;
+    }
+
+    .mv-brand-name {
+        color: #E7F5F3;
+        font-size: 0.78rem;
+        font-weight: 750;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+    }
+
+    .mv-status {
+        display: inline-block;
+        margin-left: auto;
+        border: 1px solid rgba(255,255,255,0.27);
+        background: rgba(255,255,255,0.12);
+        color: #FFFFFF;
+        border-radius: 999px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.72rem;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+    }
+
+    .mv-hero h1 {
+        color: #FFFFFF !important;
+        font-size: clamp(1.8rem, 3.2vw, 2.65rem);
+        line-height: 1.12;
+        margin: 0 0 0.75rem 0;
+        max-width: 850px;
+    }
+
+    .mv-hero-copy {
+        color: #E2EFEE;
+        font-size: 1rem;
+        max-width: 900px;
+        margin-bottom: 1.15rem;
+    }
+
+    .mv-chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .mv-chip {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 0.32rem 0.68rem;
+        background: rgba(255,255,255,0.13);
+        border: 1px solid rgba(255,255,255,0.18);
+        color: #F1FAF9;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .mv-section-kicker {
+        color: var(--mv-teal);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        margin-bottom: 0.18rem;
+    }
+
+    .mv-section-title {
+        color: var(--mv-ink);
+        font-size: 1.35rem;
+        line-height: 1.25;
+        font-weight: 760;
+        margin-bottom: 0.25rem;
+    }
+
+    .mv-section-copy {
+        color: var(--mv-muted);
+        font-size: 0.91rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .mv-card-title {
+        color: var(--mv-ink);
+        font-weight: 750;
+        font-size: 1rem;
+        margin-bottom: 0.2rem;
+    }
+
+    .mv-card-copy {
+        color: var(--mv-muted);
+        font-size: 0.86rem;
+        line-height: 1.5;
+    }
+
+    .mv-step {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.65rem;
+        height: 1.65rem;
+        border-radius: 8px;
+        background: var(--mv-mint);
+        color: var(--mv-teal-dark);
+        font-size: 0.78rem;
+        font-weight: 800;
+        margin-right: 0.45rem;
+    }
+
+    .mv-note {
+        background: #EAF3F4;
+        border-left: 4px solid var(--mv-teal);
+        border-radius: 0 10px 10px 0;
+        padding: 0.8rem 1rem;
+        color: #31515D;
+        font-size: 0.88rem;
+        line-height: 1.5;
+    }
+
+    .mv-footer {
+        color: #70838B;
+        font-size: 0.78rem;
+        text-align: center;
+        padding: 1rem 0 0.25rem 0;
+    }
+
+    div[data-testid="stFileUploader"] {
+        background: #FFFFFF;
+        border: 1px dashed #B9CFD0;
+        border-radius: 13px;
+        padding: 0.65rem;
+    }
+
+    div[data-testid="stFileUploader"] section {
+        border: 0;
+    }
+
+    div[data-testid="stButton"] > button,
+    div[data-testid="stDownloadButton"] > button {
+        border-radius: 10px;
+        font-weight: 700;
+        min-height: 2.65rem;
+        transition: all 0.15s ease-in-out;
+    }
+
+    div[data-testid="stButton"] > button[kind="primary"] {
+        background: var(--mv-teal);
+        border: 1px solid var(--mv-teal);
+        color: #FFFFFF;
+    }
+
+    div[data-testid="stButton"] > button[kind="primary"]:hover {
+        background: var(--mv-teal-dark);
+        border-color: var(--mv-teal-dark);
+    }
+
+    div[data-testid="stMetric"] {
+        background: #FFFFFF;
+        border: 1px solid var(--mv-line);
+        border-radius: 13px;
+        padding: 1rem 1.1rem;
+        box-shadow: 0 3px 12px rgba(24, 59, 78, 0.035);
+    }
+
+    div[data-testid="stMetricLabel"] {
+        color: var(--mv-muted);
+    }
+
+    div[data-testid="stTabs"] button {
+        font-weight: 650;
+    }
+
+    div[data-testid="stDataFrame"] {
+        border: 1px solid var(--mv-line);
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    div[data-testid="stAlert"] {
+        border-radius: 11px;
+    }
+
+    @media (max-width: 700px) {
+        .block-container {
+            padding-top: 1rem;
+            padding-left: 1rem;
+            padding-right: 1rem;
+        }
+        .mv-hero {
+            padding: 1.4rem;
+            border-radius: 16px;
+        }
+        .mv-status {
+            display: none;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# -----------------------------------------------------------------------------
+# Utilidades de aplicación
+# -----------------------------------------------------------------------------
+
+@st.cache_resource(
+    max_entries=1,
+    show_spinner="Cargando arquitectura y pesos del modelo...",
+)
 def cached_model(task: str, checkpoint_path: str):
     """Mantiene una instancia del modelo en memoria entre interacciones."""
-
     device = torch.device("cpu")
     model, checkpoint = load_model(task, checkpoint_path, device)
     return model, checkpoint
 
 
-def make_result_key(image_bytes: bytes, reference_bytes: bytes | None,
-                    task: str) -> str:
+def make_result_key(
+    image_bytes: bytes,
+    reference_bytes: bytes | None,
+    task: str,
+) -> str:
     digest = hashlib.sha256()
     digest.update(task.encode("utf-8"))
     digest.update(image_bytes)
@@ -73,48 +353,103 @@ def make_result_key(image_bytes: bytes, reference_bytes: bytes | None,
     return digest.hexdigest()
 
 
-# ---------------------------------------------------------------------
-# Encabezado
-# ---------------------------------------------------------------------
+def section_heading(number: str, eyebrow: str, title: str, description: str) -> None:
+    st.markdown(
+        f"""
+        <div class="mv-section-kicker">{eyebrow}</div>
+        <div class="mv-section-title"><span class="mv-step">{number}</span>{title}</div>
+        <div class="mv-section-copy">{description}</div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-st.title("Segmentación automatizada de imágenes de meibografía")
-st.write(
-    "Aplicación experimental para generar máscaras glandulares y "
-    "palpebrales mediante modelos de Autoencoders Variacionales "
-    "Condicionados (CVAE)."
+
+# -----------------------------------------------------------------------------
+# Encabezado principal
+# -----------------------------------------------------------------------------
+
+st.markdown(
+    """
+    <section class="mv-hero">
+        <div class="mv-brand-row">
+            <span class="mv-brand-mark">🔬</span>
+            <span class="mv-brand-name">Plataforma experimental · Análisis biomédico</span>
+            <span class="mv-status">MODELOS CVAE V3 / V4</span>
+        </div>
+        <h1>Segmentación automatizada de imágenes de meibografía</h1>
+        <div class="mv-hero-copy">
+            Herramienta académica para generar y evaluar máscaras de estructuras
+            glandulares y de la región palpebral en imágenes infrarrojas,
+            mediante Autoencoders Variacionales Condicionados.
+        </div>
+        <div class="mv-chip-row">
+            <span class="mv-chip">Deep learning</span>
+            <span class="mv-chip">Meibografía infrarroja</span>
+            <span class="mv-chip">Segmentación glandular</span>
+            <span class="mv-chip">Segmentación palpebral</span>
+        </div>
+    </section>
+    """,
+    unsafe_allow_html=True,
 )
-st.caption(
-    "Uso académico y experimental. Los resultados requieren revisión "
-    "y no constituyen un diagnóstico médico."
+
+st.markdown(
+    """
+    <div class="mv-note">
+        <strong>Alcance experimental.</strong> Los resultados corresponden a una
+        herramienta académica de análisis de imágenes. No constituyen un
+        diagnóstico médico y deben interpretarse junto con la revisión de la
+        imagen y de la máscara generada.
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
-st.divider()
 
-# ---------------------------------------------------------------------
-# Entradas
-# ---------------------------------------------------------------------
+st.write("")
 
-st.subheader("1. Cargar imágenes")
+# -----------------------------------------------------------------------------
+# 1. Carga de imágenes
+# -----------------------------------------------------------------------------
 
-col_img, col_ref = st.columns(2)
+section_heading(
+    "01",
+    "Datos de entrada",
+    "Cargar imágenes",
+    "Incorpora una meibografía y, opcionalmente, su máscara de referencia experta.",
+)
+
+col_img, col_ref = st.columns(2, gap="large")
 
 with col_img:
-    uploaded_image = st.file_uploader(
-        "Meibografía de entrada",
-        type=["png", "jpg", "jpeg", "tif", "tiff"],
-        help="El modelo requiere una imagen de 1280 × 640 píxeles.",
-        key="input_meibografia",
-    )
+    with st.container(border=True):
+        st.markdown("**Meibografía de entrada**")
+        st.caption("Imagen biomédica que será procesada por el modelo seleccionado.")
+        uploaded_image = st.file_uploader(
+            "Selecciona una meibografía",
+            type=["png", "jpg", "jpeg", "tif", "tiff"],
+            help="El modelo requiere una imagen de 1280 × 640 píxeles (ancho × alto).",
+            key="input_meibografia",
+        )
 
 with col_ref:
-    uploaded_reference = st.file_uploader(
-        "Máscara de referencia (opcional)",
-        type=["png", "jpg", "jpeg", "tif", "tiff"],
-        help=(
-            "Carga la máscara de referencia binaria o en escala de grises "
-            "para calcular las métricas de comparación."
-        ),
-        key="input_mascara_referencia",
-    )
+    with st.container(border=True):
+        st.markdown("**Máscara de referencia**")
+        st.caption("Imagen experta opcional para calcular las métricas de comparación.")
+        uploaded_reference = st.file_uploader(
+            "Selecciona una máscara experta",
+            type=["png", "jpg", "jpeg", "tif", "tiff"],
+            help=(
+                "Carga la máscara de referencia binaria o en escala de grises. "
+                "Debe medir 1280 × 640 píxeles y corresponder a la meibografía."
+            ),
+            key="input_mascara_referencia",
+        )
+
+preview_image = None
+preview_array = None
+ref_preview = None
+ref_array_preview = None
+reference_is_valid = uploaded_reference is None
 
 if uploaded_image is not None:
     try:
@@ -124,7 +459,7 @@ if uploaded_image is not None:
         with col_img:
             st.image(
                 preview_image,
-                caption="Meibografía cargada (escala de grises)",
+                caption="Meibografía cargada · escala de grises",
                 use_container_width=True,
             )
             st.success(
@@ -133,60 +468,92 @@ if uploaded_image is not None:
             )
     except Exception as exc:
         preview_image = None
-        st.error(str(exc))
+        preview_array = None
+        with col_img:
+            st.error(str(exc))
 else:
-    preview_image = None
-    st.info("Carga una meibografía de 1280 × 640 píxeles para comenzar.")
+    with col_img:
+        st.info("Carga una meibografía de 1280 × 640 píxeles para comenzar.")
 
 if uploaded_reference is not None:
     try:
         ref_preview, ref_array_preview = prepare_reference_mask(
             uploaded_reference.getvalue()
         )
+        reference_is_valid = True
         with col_ref:
             st.image(
                 ref_preview,
-                caption="Máscara de referencia (escala de grises)",
+                caption="Máscara experta cargada · escala de grises",
                 use_container_width=True,
             )
             st.success("Máscara de referencia cargada y validada.")
     except Exception as exc:
+        reference_is_valid = False
         ref_array_preview = None
-        st.error(f"Máscara de referencia no válida: {exc}")
+        with col_ref:
+            st.error(f"Máscara de referencia no válida: {exc}")
 else:
-    ref_array_preview = None
     with col_ref:
         st.info(
-            "Puedes omitir esta carga. Sin una máscara experta, la aplicación "
-            "generará la segmentación, pero no calculará Dice ni IoU."
+            "Esta carga es opcional. Sin una máscara experta se genera la "
+            "segmentación, pero no se calculan Dice ni IoU."
         )
+
+st.caption(
+    "Condición de entrada: 1280 × 640 píxeles. La aplicación no redimensiona "
+    "automáticamente las imágenes ni las máscaras."
+)
 
 st.divider()
 
-# ---------------------------------------------------------------------
-# Selección del modelo y ejecución
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# 2. Selección del modelo y ejecución
+# -----------------------------------------------------------------------------
 
-st.subheader("2. Seleccionar modelo de segmentación")
+section_heading(
+    "02",
+    "Configuración del análisis",
+    "Seleccionar modelo de segmentación",
+    "Elige la tarea anatómica que deseas ejecutar sobre la meibografía cargada.",
+)
 
 selected_label = st.selectbox(
-    "Tipo de segmentación",
+    "Modelo de segmentación",
     list(MODEL_OPTIONS.keys()),
+    label_visibility="collapsed",
 )
 selected_config = MODEL_OPTIONS[selected_label]
-st.write(selected_config["description"])
 
-st.info(
-    "La inferencia utiliza el prior condicionado de forma determinista "
-    "(z = μₚ), igual que en la evaluación de validación de los cuadernos. "
-    "Las métricas binarias se calculan con umbral 0.50."
-)
+model_col, protocol_col = st.columns([1.15, 1], gap="large")
+
+with model_col:
+    with st.container(border=True):
+        st.markdown(
+            f"<div class='mv-card-title'>{selected_config['icon']} "
+            f"Modelo CVAE {selected_config['version']}</div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f"<div class='mv-card-copy'>{selected_config['description']}</div>",
+            unsafe_allow_html=True,
+        )
+        st.caption(f"Checkpoint: `{selected_config['checkpoint'].name}`")
+
+with protocol_col:
+    with st.container(border=True):
+        st.markdown("**Protocolo de inferencia**")
+        st.markdown(
+            "<div class='mv-card-copy'>Generación determinista mediante el "
+            "prior condicionado (<code>z = μₚ</code>). Las métricas binarias "
+            "se calculan utilizando un umbral de 0.50.</div>",
+            unsafe_allow_html=True,
+        )
+        st.caption("Preprocesamiento compatible con los cuadernos V3 y V4.")
 
 image_bytes = uploaded_image.getvalue() if uploaded_image is not None else None
 reference_bytes = (
-    uploaded_reference.getvalue()
-    if uploaded_reference is not None
-    else None
+    uploaded_reference.getvalue() if uploaded_reference is not None else None
 )
 
 current_key = (
@@ -195,21 +562,42 @@ current_key = (
     else None
 )
 
-can_run = image_bytes is not None and preview_image is not None
+can_run = (
+    image_bytes is not None
+    and preview_image is not None
+    and reference_is_valid
+)
 
-if st.button(
-    "Generar máscara de segmentación",
-    type="primary",
-    disabled=not can_run,
-    use_container_width=False,
-):
+if uploaded_reference is not None and not reference_is_valid:
+    st.warning(
+        "Corrige o retira la máscara de referencia no válida antes de ejecutar "
+        "la segmentación."
+    )
+
+run_col, run_help_col = st.columns([1, 1.35], gap="medium", vertical_alignment="center")
+with run_col:
+    run_clicked = st.button(
+        "▶  Generar máscara de segmentación",
+        type="primary",
+        disabled=not can_run,
+        use_container_width=True,
+    )
+with run_help_col:
+    st.caption(
+        "La segmentación puede ejecutarse sin máscara experta. "
+        "La evaluación cuantitativa requiere una referencia válida."
+    )
+
+if run_clicked:
     try:
         with st.spinner("Procesando la meibografía con el modelo seleccionado..."):
-            # Preprocesamiento de entrada compatible con los cuadernos V3/V4.
-            _, original_gray, X = prepare_meibography(image_bytes)
+            # Reproduce el preprocesamiento usado durante el entrenamiento.
+            gray_pil, original_normalized, X = prepare_meibography(image_bytes)
 
-            # La máscara de referencia es opcional, pero si se carga debe
-            # superar la misma validación dimensional.
+            # La superposición implementada en inference.py usa intensidades
+            # de imagen en [0, 255]; se conserva por separado la imagen normalizada.
+            original_uint8 = np.asarray(gray_pil, dtype=np.uint8).copy()
+
             reference = None
             if reference_bytes is not None:
                 _, reference = prepare_reference_mask(reference_bytes)
@@ -235,7 +623,7 @@ if st.button(
                 "key": current_key,
                 "task": selected_config["task"],
                 "model_label": selected_label,
-                "original": original_gray,
+                "original": original_uint8,
                 "prediction": prediction,
                 "reference": reference,
                 "metrics": metrics,
@@ -244,150 +632,212 @@ if st.button(
                 "checkpoint_name": selected_config["checkpoint"].name,
             }
 
+        st.success("Segmentación generada correctamente.")
+
     except FileNotFoundError as exc:
         st.error(
             f"{exc}\n\n"
-            "Añade el checkpoint correspondiente en la carpeta `weights/` "
-            "del repositorio y vuelve a desplegar la aplicación."
+            "Comprueba que el checkpoint correspondiente esté disponible en "
+            "la carpeta `weights/` del repositorio y reinicia la aplicación."
         )
     except Exception as exc:
         st.exception(exc)
 
-# ---------------------------------------------------------------------
-# Resultados persistentes mientras coincidan los archivos y el modelo
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# 3. Resultados
+# -----------------------------------------------------------------------------
 
 result = st.session_state.get("segmentation_result")
 
 if result is not None and result.get("key") == current_key:
     st.divider()
-    st.subheader("3. Resultados de segmentación")
+    section_heading(
+        "03",
+        "Salida del modelo",
+        "Resultados de segmentación",
+        "Inspecciona la máscara generada, su superposición y, cuando exista "
+        "referencia, los indicadores de concordancia.",
+    )
+
+    epoch_label = (
+        str(result["epoch"])
+        if result["epoch"] is not None
+        else "No registrada"
+    )
 
     st.caption(
-        f"Modelo: {result['model_label']} · "
-        f"Checkpoint: {result['checkpoint_name']} · "
-        f"Dimensión latente: {result['latent_dim']} · "
-        f"Época guardada: {result['epoch'] if result['epoch'] is not None else 'No registrada'}"
+        f"Modelo: {result['model_label']}  ·  "
+        f"Checkpoint: {result['checkpoint_name']}  ·  "
+        f"Dimensión latente: {result['latent_dim']}  ·  "
+        f"Época guardada: {epoch_label}"
     )
 
     binary = (result["prediction"] >= THRESHOLD).astype(np.uint8)
-    overlay = make_overlay(result["original"], result["prediction"], THRESHOLD)
-
-    col_a, col_b, col_c = st.columns(3)
-    with col_a:
-        st.image(
-            result["original"],
-            caption="Meibografía original",
-            clamp=True,
-            use_container_width=True,
-        )
-    with col_b:
-        st.image(
-            result["prediction"],
-            caption="Máscara generada (continua, [0, 1])",
-            clamp=True,
-            use_container_width=True,
-        )
-    with col_c:
-        st.image(
-            binary * 255,
-            caption=f"Máscara binaria (umbral = {THRESHOLD:.2f})",
-            clamp=True,
-            use_container_width=True,
-        )
-
-    st.image(
-        overlay,
-        caption="Superposición de la segmentación sobre la meibografía",
-        use_container_width=True,
+    overlay = make_overlay(
+        result["original"],
+        result["prediction"],
+        THRESHOLD,
     )
 
-    download_col1, download_col2 = st.columns(2)
-    with download_col1:
-        st.download_button(
-            "Descargar máscara continua (PNG)",
-            data=to_grayscale_png(result["prediction"]),
-            file_name=f"mascara_{result['task']}_continua.png",
-            mime="image/png",
-        )
-    with download_col2:
-        st.download_button(
-            "Descargar máscara binaria (PNG)",
-            data=binary_mask_png(result["prediction"], THRESHOLD),
-            file_name=f"mascara_{result['task']}_binaria.png",
-            mime="image/png",
-        )
+    tab_segmentation, tab_evaluation, tab_downloads = st.tabs(
+        ["Vista de segmentación", "Evaluación cuantitativa", "Descargas"]
+    )
 
-    # ---------------------------------------------------------------
-    # Comparación opcional con referencia experta
-    # ---------------------------------------------------------------
-
-    if result["reference"] is not None:
-        st.divider()
-        st.subheader("4. Comparación con la máscara de referencia")
-
-        reference = result["reference"]
-        comparison_map = make_error_map(
-            reference,
-            result["prediction"],
-            THRESHOLD,
-        )
-
-        ref_col, err_col = st.columns(2)
-        with ref_col:
+    with tab_segmentation:
+        image_col, mask_col = st.columns(2, gap="large")
+        with image_col:
+            st.markdown("**Meibografía original**")
             st.image(
-                reference,
-                caption="Máscara de referencia",
+                result["original"],
                 clamp=True,
                 use_container_width=True,
             )
-        with err_col:
+        with mask_col:
+            st.markdown("**Máscara binaria generada**")
             st.image(
-                comparison_map,
-                caption=(
-                    "Mapa de errores: verde = TP, rojo = FP, azul = FN"
-                ),
+                binary * 255,
+                clamp=True,
                 use_container_width=True,
             )
 
-        metrics = result["metrics"]
-        metric_col1, metric_col2 = st.columns(2)
-        metric_col1.metric("Dice", f"{metrics['dice']:.4f}")
-        metric_col2.metric("IoU", f"{metrics['iou']:.4f}")
-
-        st.write("**Conteo de píxeles (umbral 0.50)**")
-        st.dataframe(
-            {
-                "Componente": [
-                    "Verdaderos positivos (TP)",
-                    "Falsos positivos (FP)",
-                    "Falsos negativos (FN)",
-                    "Verdaderos negativos (TN)",
-                ],
-                "Píxeles": [
-                    metrics["tp"],
-                    metrics["fp"],
-                    metrics["fn"],
-                    metrics["tn"],
-                ],
-            },
-            hide_index=True,
+        st.markdown("**Superposición de la segmentación**")
+        st.image(
+            overlay,
             use_container_width=True,
         )
 
+        with st.expander("Consultar máscara continua"):
+            st.caption(
+                "Salida probabilística del modelo antes de aplicar el umbral "
+                f"de binarización ({THRESHOLD:.2f})."
+            )
+            st.image(
+                result["prediction"],
+                clamp=True,
+                use_container_width=True,
+            )
+
+    with tab_evaluation:
+        if result["reference"] is not None:
+            reference = result["reference"]
+            comparison_map = make_error_map(
+                reference,
+                result["prediction"],
+                THRESHOLD,
+            )
+
+            ref_col, error_col = st.columns(2, gap="large")
+            with ref_col:
+                st.markdown("**Máscara de referencia**")
+                st.image(
+                    reference,
+                    clamp=True,
+                    use_container_width=True,
+                )
+            with error_col:
+                st.markdown("**Mapa de concordancia y errores**")
+                st.image(
+                    comparison_map,
+                    use_container_width=True,
+                )
+
+            st.caption(
+                "Verde: verdaderos positivos (TP) · "
+                "Rojo: falsos positivos (FP) · "
+                "Azul: falsos negativos (FN)."
+            )
+
+            metrics = result["metrics"]
+            metric_col1, metric_col2 = st.columns(2, gap="large")
+            metric_col1.metric("Coeficiente Dice", f"{metrics['dice']:.4f}")
+            metric_col2.metric("Intersection over Union (IoU)", f"{metrics['iou']:.4f}")
+
+            st.markdown("**Conteo de píxeles por categoría**")
+            st.dataframe(
+                {
+                    "Componente": [
+                        "Verdaderos positivos (TP)",
+                        "Falsos positivos (FP)",
+                        "Falsos negativos (FN)",
+                        "Verdaderos negativos (TN)",
+                    ],
+                    "Píxeles": [
+                        metrics["tp"],
+                        metrics["fp"],
+                        metrics["fn"],
+                        metrics["tn"],
+                    ],
+                },
+                hide_index=True,
+                use_container_width=True,
+            )
+
+            st.caption(
+                "Dice e IoU se calcularon después de umbralizar ambas máscaras "
+                f"en {THRESHOLD:.2f}, siguiendo el criterio de evaluación "
+                "de los cuadernos."
+            )
+        else:
+            st.info(
+                "No se cargó una máscara de referencia. La segmentación se "
+                "generó correctamente, pero no es posible calcular Dice ni IoU."
+            )
+
+    with tab_downloads:
+        st.markdown("**Exportar resultados de segmentación**")
         st.caption(
-            "Dice e IoU se calcularon después de umbralizar ambas máscaras "
-            "en 0.50, siguiendo el criterio de evaluación de los cuadernos."
-        )
-    else:
-        st.info(
-            "No se cargó una máscara de referencia; por ello se muestran "
-            "los resultados de segmentación, pero no se calculan métricas."
+            "Descarga las máscaras generadas en formato PNG para su inspección "
+            "o análisis posterior."
         )
 
+        download_col1, download_col2 = st.columns(2, gap="large")
+        with download_col1:
+            st.download_button(
+                "Descargar máscara continua (PNG)",
+                data=to_grayscale_png(result["prediction"]),
+                file_name=f"mascara_{result['task']}_continua.png",
+                mime="image/png",
+                use_container_width=True,
+            )
+        with download_col2:
+            st.download_button(
+                "Descargar máscara binaria (PNG)",
+                data=binary_mask_png(result["prediction"], THRESHOLD),
+                file_name=f"mascara_{result['task']}_binaria.png",
+                mime="image/png",
+                use_container_width=True,
+            )
+
+        if result["reference"] is not None and result["metrics"] is not None:
+            st.divider()
+            st.markdown("**Resumen de evaluación**")
+            st.json(
+                {
+                    "modelo": result["model_label"],
+                    "checkpoint": result["checkpoint_name"],
+                    "umbral": result["metrics"]["threshold"],
+                    "dice": result["metrics"]["dice"],
+                    "iou": result["metrics"]["iou"],
+                    "tp": result["metrics"]["tp"],
+                    "fp": result["metrics"]["fp"],
+                    "fn": result["metrics"]["fn"],
+                    "tn": result["metrics"]["tn"],
+                },
+                expanded=True,
+            )
+
+# -----------------------------------------------------------------------------
+# Pie de página
+# -----------------------------------------------------------------------------
+
 st.divider()
-st.caption(
-    "Prototipo académico de despliegue para los modelos CVAE V3 y V4. "
-    "La validez de cada resultado depende de la calidad y compatibilidad "
-    "de la imagen de entrada y de la revisión de la máscara generada."
+st.markdown(
+    """
+    <div class="mv-footer">
+        Prototipo académico de despliegue · Modelos CVAE V3 y V4 ·
+        La interpretación de los resultados requiere revisión de la imagen
+        y de la máscara generada.
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
