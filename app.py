@@ -313,44 +313,80 @@ st.markdown(
         margin-top: 0.3rem;
     }
 
-    /* Contraste de pestañas en estado seleccionado y no seleccionado. */
-    div[data-testid="stTabs"] [role="tablist"] {
-        gap: 0.35rem;
-        border-bottom: 1px solid #DCE5E8;
+    /* -----------------------------------------------------------------
+       Pestañas de resultados: botones definidos y texto de alto contraste.
+       Se cubren los selectores usados por distintas versiones de Streamlit
+       y BaseWeb para evitar que el tema aplique texto blanco.
+       ----------------------------------------------------------------- */
+    div[data-testid="stTabs"] [role="tablist"],
+    div[data-testid="stTabs"] [data-baseweb="tab-list"] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+        border-bottom: 1px solid #C9D8DD;
+        padding-bottom: 0.45rem;
     }
 
-    div[data-testid="stTabs"] button[role="tab"] {
-        color: #405B66 !important;
-        background: #F4F7F8 !important;
-        border: 1px solid #DCE5E8 !important;
-        border-bottom: 0 !important;
-        border-radius: 10px 10px 0 0 !important;
-        font-weight: 700 !important;
-        padding: 0.62rem 0.95rem !important;
+    div[data-testid="stTabs"] button[role="tab"],
+    div[data-testid="stTabs"] button[data-baseweb="tab"] {
+        color: #183B4E !important;
+        -webkit-text-fill-color: #183B4E !important;
+        background-color: #F7FAFB !important;
+        border: 1px solid #C8D8DE !important;
+        border-radius: 10px !important;
+        border-bottom: 1px solid #C8D8DE !important;
+        padding: 0.68rem 1.05rem !important;
+        font-weight: 750 !important;
         opacity: 1 !important;
+        box-shadow: 0 1px 3px rgba(24, 59, 78, 0.06) !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
+    /* El texto suele estar dentro de un div/p/span interno de BaseWeb. */
     div[data-testid="stTabs"] button[role="tab"] *,
+    div[data-testid="stTabs"] button[data-baseweb="tab"] *,
     div[data-testid="stTabs"] button[role="tab"] p,
-    div[data-testid="stTabs"] button[role="tab"] span {
-        color: #405B66 !important;
+    div[data-testid="stTabs"] button[data-baseweb="tab"] p,
+    div[data-testid="stTabs"] button[role="tab"] span,
+    div[data-testid="stTabs"] button[data-baseweb="tab"] span {
+        color: #183B4E !important;
+        -webkit-text-fill-color: #183B4E !important;
         opacity: 1 !important;
     }
 
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+    /* Estado hover: resalta el botón sin perder legibilidad. */
+    div[data-testid="stTabs"] button[role="tab"]:hover,
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {
+        background-color: #EAF3F4 !important;
+        border-color: #A8C8C8 !important;
+    }
+
+    /* Pestaña activa: fondo verde agua suave y texto verde petróleo. */
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
         color: #11665F !important;
-        background: #FFFFFF !important;
-        border-color: #B9D7D2 !important;
+        -webkit-text-fill-color: #11665F !important;
+        background-color: #DCEFEB !important;
+        border: 1px solid #8DBDB5 !important;
+        border-bottom: 1px solid #8DBDB5 !important;
+        box-shadow: 0 2px 5px rgba(22, 124, 117, 0.10) !important;
     }
 
     div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] *,
     div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] span {
         color: #11665F !important;
+        -webkit-text-fill-color: #11665F !important;
+        opacity: 1 !important;
     }
 
     div[data-testid="stTabs"] button[role="tab"]:focus,
-    div[data-testid="stTabs"] button[role="tab"]:focus-visible {
+    div[data-testid="stTabs"] button[role="tab"]:focus-visible,
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus,
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus-visible {
         outline: 2px solid #167C75 !important;
         outline-offset: 2px !important;
     }
