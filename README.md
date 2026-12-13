@@ -138,9 +138,9 @@ La aplicación reconstruye la arquitectura correspondiente a la tarea selecciona
 
 La generación se realiza en modo determinista mediante la media del prior condicionado:
 
-\[
+$$
 z = \mu_p
-\]
+$$
 
 Este procedimiento reproduce el criterio utilizado para generar las máscaras durante la validación de los modelos. La salida del modelo es una máscara continua con valores en `[0, 1]`. Para obtener la máscara binaria y realizar la evaluación se aplica un umbral fijo de **0.50**.
 
@@ -155,13 +155,13 @@ Las métricas se calculan únicamente cuando se carga una máscara de referencia
 
 El coeficiente Dice y la intersección sobre unión (IoU) se calculan como:
 
-\[
+$$
 \mathrm{Dice} = \frac{2TP}{2TP + FP + FN}
-\]
+$$
 
-\[
+$$
 \mathrm{IoU} = \frac{TP}{TP + FP + FN}
-\]
+$$
 
 Cuando ambas máscaras no contienen píxeles positivos, la implementación asigna 1.0 a Dice e IoU, siguiendo la convención adoptada en los cuadernos.
 
