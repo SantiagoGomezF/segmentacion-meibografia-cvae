@@ -314,81 +314,88 @@ st.markdown(
     }
 
     /* -----------------------------------------------------------------
-       Pestañas de resultados: botones definidos y texto de alto contraste.
-       Se cubren los selectores usados por distintas versiones de Streamlit
-       y BaseWeb para evitar que el tema aplique texto blanco.
+       Pestañas de resultados: botones definidos y alto contraste.
+       Se cubren los selectores BaseWeb actuales y el atributo role=tab
+       para mantener compatibilidad con distintas versiones de Streamlit.
        ----------------------------------------------------------------- */
-    div[data-testid="stTabs"] [role="tablist"],
-    div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.55rem;
-        border-bottom: 1px solid #C9D8DD;
-        padding-bottom: 0.45rem;
+    div[data-testid="stTabs"] [data-baseweb="tab-list"],
+    div[data-testid="stTabs"] [role="tablist"] {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 0.55rem !important;
+        border-bottom: 0 !important;
+        background: transparent !important;
+        padding: 0.2rem 0 0.65rem 0 !important;
     }
 
-    div[data-testid="stTabs"] button[role="tab"],
-    div[data-testid="stTabs"] button[data-baseweb="tab"] {
+    div[data-testid="stTabs"] button[data-baseweb="tab"],
+    div[data-testid="stTabs"] button[role="tab"] {
         color: #183B4E !important;
-        -webkit-text-fill-color: #183B4E !important;
-        background-color: #F7FAFB !important;
-        border: 1px solid #C8D8DE !important;
-        border-radius: 10px !important;
-        border-bottom: 1px solid #C8D8DE !important;
-        padding: 0.68rem 1.05rem !important;
+        background: #FFFFFF !important;
+        border: 1px solid #C8D8DC !important;
+        border-radius: 11px !important;
         font-weight: 750 !important;
+        padding: 0.68rem 1.05rem !important;
+        min-height: 2.75rem !important;
         opacity: 1 !important;
-        box-shadow: 0 1px 3px rgba(24, 59, 78, 0.06) !important;
-        transition: background-color 0.15s ease, border-color 0.15s ease;
+        box-shadow: 0 2px 7px rgba(24, 59, 78, 0.06) !important;
+        transition: background 0.15s ease, border-color 0.15s ease,
+                    color 0.15s ease, box-shadow 0.15s ease !important;
     }
 
-    /* El texto suele estar dentro de un div/p/span interno de BaseWeb. */
-    div[data-testid="stTabs"] button[role="tab"] *,
     div[data-testid="stTabs"] button[data-baseweb="tab"] *,
-    div[data-testid="stTabs"] button[role="tab"] p,
     div[data-testid="stTabs"] button[data-baseweb="tab"] p,
-    div[data-testid="stTabs"] button[role="tab"] span,
-    div[data-testid="stTabs"] button[data-baseweb="tab"] span {
+    div[data-testid="stTabs"] button[data-baseweb="tab"] span,
+    div[data-testid="stTabs"] button[role="tab"] *,
+    div[data-testid="stTabs"] button[role="tab"] p,
+    div[data-testid="stTabs"] button[role="tab"] span {
         color: #183B4E !important;
-        -webkit-text-fill-color: #183B4E !important;
         opacity: 1 !important;
+        font-weight: 750 !important;
     }
 
-    /* Estado hover: resalta el botón sin perder legibilidad. */
-    div[data-testid="stTabs"] button[role="tab"]:hover,
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {
-        background-color: #EAF3F4 !important;
-        border-color: #A8C8C8 !important;
-    }
-
-    /* Pestaña activa: fondo verde agua suave y texto verde petróleo. */
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
-    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:hover,
+    div[data-testid="stTabs"] button[role="tab"]:hover {
         color: #11665F !important;
-        -webkit-text-fill-color: #11665F !important;
-        background-color: #DCEFEB !important;
-        border: 1px solid #8DBDB5 !important;
-        border-bottom: 1px solid #8DBDB5 !important;
-        box-shadow: 0 2px 5px rgba(22, 124, 117, 0.10) !important;
+        background: #E3F1EF !important;
+        border-color: #8CBDB6 !important;
+        box-shadow: 0 3px 9px rgba(22, 124, 117, 0.11) !important;
     }
 
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:hover *,
+    div[data-testid="stTabs"] button[role="tab"]:hover * {
+        color: #11665F !important;
+    }
+
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"],
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+        color: #FFFFFF !important;
+        background: #167C75 !important;
+        border-color: #167C75 !important;
+        box-shadow: 0 4px 10px rgba(22, 124, 117, 0.19) !important;
+    }
+
     div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] *,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
     div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
-    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] span {
-        color: #11665F !important;
-        -webkit-text-fill-color: #11665F !important;
-        opacity: 1 !important;
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] span,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+        color: #FFFFFF !important;
     }
 
-    div[data-testid="stTabs"] button[role="tab"]:focus,
-    div[data-testid="stTabs"] button[role="tab"]:focus-visible,
     div[data-testid="stTabs"] button[data-baseweb="tab"]:focus,
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus-visible {
+    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus-visible,
+    div[data-testid="stTabs"] button[role="tab"]:focus,
+    div[data-testid="stTabs"] button[role="tab"]:focus-visible {
         outline: 2px solid #167C75 !important;
         outline-offset: 2px !important;
+    }
+
+    /* Oculta el subrayado nativo: el estado activo se distingue por color. */
+    div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
+        display: none !important;
     }
 
     div[data-testid="stDataFrame"] {
