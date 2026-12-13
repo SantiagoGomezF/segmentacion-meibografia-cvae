@@ -72,7 +72,7 @@ st.markdown(
         --mv-teal: #167C75;
         --mv-teal-dark: #11665F;
         --mv-mint: #DCEFEB;
-        --mv-bg: #F4F7F8;
+        --mv-bg: #EAF0F3;
         --mv-muted: #607681;
         --mv-line: #DCE5E8;
         --mv-white: #FFFFFF;
@@ -84,7 +84,7 @@ st.markdown(
     }
 
     [data-testid="stHeader"] {
-        background: rgba(244, 247, 248, 0.92);
+        background: rgba(234, 240, 243, 0.94);
     }
 
     .block-container {
@@ -525,31 +525,38 @@ selected_label = st.selectbox(
 )
 selected_config = MODEL_OPTIONS[selected_label]
 
-model_col, protocol_col = st.columns([1.15, 1], gap="large")
+with st.container(border=True):
+    model_col, status_col = st.columns([1.65, 1], gap="large")
 
-with model_col:
-    with st.container(border=True):
+    with model_col:
         st.markdown(
             f"<div class='mv-card-title'>{selected_config['icon']} "
-            f"Modelo CVAE {selected_config['version']}</div>",
+            f"{selected_config['short_description']}</div>",
             unsafe_allow_html=True,
         )
         st.markdown(
             f"<div class='mv-card-copy'>{selected_config['description']}</div>",
             unsafe_allow_html=True,
         )
-        st.caption(f"Checkpoint: `{selected_config['checkpoint'].name}`")
 
-with protocol_col:
-    with st.container(border=True):
-        st.markdown("**Protocolo de inferencia**")
-        st.markdown(
-            "<div class='mv-card-copy'>Generación determinista mediante el "
-            "prior condicionado (<code>z = μₚ</code>). Las métricas binarias "
-            "se calculan utilizando un umbral de 0.50.</div>",
-            unsafe_allow_html=True,
-        )
-        st.caption("Preprocesamiento compatible con los cuadernos V3 y V4.")
+    with status_col:
+        st.markdown("**Estado de los datos**")
+        if uploaded_image is not None and preview_image is not None:
+            st.success("Meibografía validada")
+        else:
+            st.info("Pendiente de meibografía")
+
+        if uploaded_reference is not None and reference_is_valid:
+            st.success("Referencia disponible · evaluación activada")
+        else:
+            st.caption("Sin referencia · solo se generará la máscara")
+
+with st.expander("Consultar detalles metodológicos"):
+    st.markdown(
+        "La generación utiliza el prior condicionado de forma determinista "
+        "(`z = μₚ`). Para la evaluación binaria, las máscaras "
+        f"se comparan utilizando un umbral de {THRESHOLD:.2f}."
+    )
 
 image_bytes = uploaded_image.getvalue() if uploaded_image is not None else None
 reference_bytes = (
@@ -666,11 +673,28 @@ if result is not None and result.get("key") == current_key:
     )
 
     st.caption(
-        f"Modelo: {result['model_label']}  ·  "
-        f"Checkpoint: {result['checkpoint_name']}  ·  "
-        f"Dimensión latente: {result['latent_dim']}  ·  "
-        f"Época guardada: {epoch_label}"
+        f"Tarea: {result['model_label']}  ·  "
+        "Entrada: 1280 × 640 píxeles"
     )
+
+    if result["metrics"] is not None:
+        st.markdown("**Indicadores principales de concordancia**")
+        metric_col1, metric_col2, metric_note = st.columns([1, 1, 1.45], gap="medium")
+        metric_col1.metric("Coeficiente Dice", f"{result['metrics']['dice']:.4f}")
+        metric_col2.metric("Intersection over Union (IoU)", f"{result['metrics']['iou']:.4f}")
+        with metric_note:
+            st.markdown(
+                "<div class='mv-note'>"
+                "Comparación calculada con la máscara de referencia cargada. "
+                f"Umbral binario: {THRESHOLD:.2f}."
+                "</div>",
+                unsafe_allow_html=True,
+            )
+    else:
+        st.info(
+            "La segmentación se generó correctamente. Para obtener Dice e IoU, "
+            "carga también una máscara de referencia válida y vuelve a ejecutar el análisis."
+        )
 
     binary = (result["prediction"] >= THRESHOLD).astype(np.uint8)
     overlay = make_overlay(
@@ -680,7 +704,7 @@ if result is not None and result.get("key") == current_key:
     )
 
     tab_segmentation, tab_evaluation, tab_downloads = st.tabs(
-        ["Vista de segmentación", "Evaluación cuantitativa", "Descargas"]
+        ["Resultados visuales", "Evaluación y errores", "Descargar resultados"]
     )
 
     with tab_segmentation:
@@ -748,10 +772,6 @@ if result is not None and result.get("key") == current_key:
             )
 
             metrics = result["metrics"]
-            metric_col1, metric_col2 = st.columns(2, gap="large")
-            metric_col1.metric("Coeficiente Dice", f"{metrics['dice']:.4f}")
-            metric_col2.metric("Intersection over Union (IoU)", f"{metrics['iou']:.4f}")
-
             st.markdown("**Conteo de píxeles por categoría**")
             st.dataframe(
                 {
