@@ -6,7 +6,6 @@ from pathlib import Path
 import numpy as np
 import streamlit as st
 import torch
-from PIL import Image
 
 from inference import (
     THRESHOLD,
@@ -40,25 +39,29 @@ MODEL_OPTIONS = {
         "task": "glandular",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_glandulas.pth",
         "description": (
-            "Generación de la máscara correspondiente a las glándulas "
-            "de Meibomio."
+            "Generación de una máscara para identificar las estructuras "
+            "glandulares de Meibomio presentes en la meibografía."
         ),
         "short_description": "Identificación de estructuras glandulares",
         "icon": "🧬",
         "version": "V3",
+        "target": "Glándulas de Meibomio",
+        "output": "Máscara glandular",
     },
     "Segmentación de la región palpebral (V4)": {
         "task": "palpebral",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_parpado.pth",
         "description": (
-            "Generación de la máscara correspondiente a la región palpebral."
+            "Generación de una máscara para delimitar la región palpebral "
+            "visible en la imagen infrarroja."
         ),
         "short_description": "Delimitación de la región palpebral",
         "icon": "👁️",
         "version": "V4",
+        "target": "Región palpebral",
+        "output": "Máscara palpebral",
     },
 }
-
 
 # -----------------------------------------------------------------------------
 # Estilos visuales
@@ -78,14 +81,8 @@ st.markdown(
         --mv-white: #FFFFFF;
     }
 
-    .stApp {
-        background: var(--mv-bg);
-        color: var(--mv-ink);
-    }
-
-    [data-testid="stHeader"] {
-        background: rgba(234, 240, 243, 0.94);
-    }
+    .stApp { background: var(--mv-bg); color: var(--mv-ink); }
+    [data-testid="stHeader"] { background: rgba(234, 240, 243, 0.94); }
 
     .block-container {
         max-width: 1440px;
@@ -98,9 +95,7 @@ st.markdown(
         letter-spacing: -0.025em;
     }
 
-    p, li, label, [data-testid="stMarkdownContainer"] {
-        line-height: 1.55;
-    }
+    p, li, label, [data-testid="stMarkdownContainer"] { line-height: 1.55; }
 
     .mv-hero {
         background: linear-gradient(118deg, #183B4E 0%, #205B66 58%, #167C75 100%);
@@ -110,317 +105,199 @@ st.markdown(
         margin-bottom: 1.2rem;
         box-shadow: 0 12px 30px rgba(24, 59, 78, 0.12);
     }
-
     .mv-brand-row {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
+        display: flex; align-items: center; gap: .65rem;
         margin-bottom: 1.15rem;
     }
-
     .mv-brand-mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 2.35rem;
-        height: 2.35rem;
-        border-radius: 11px;
-        background: rgba(255, 255, 255, 0.16);
-        font-size: 1.25rem;
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 2.35rem; height: 2.35rem; border-radius: 11px;
+        background: rgba(255,255,255,.16); font-size: 1.25rem;
     }
-
     .mv-brand-name {
-        color: #E7F5F3;
-        font-size: 0.78rem;
-        font-weight: 750;
-        letter-spacing: 0.13em;
-        text-transform: uppercase;
+        color: #E7F5F3; font-size: .78rem; font-weight: 750;
+        letter-spacing: .13em; text-transform: uppercase;
     }
-
     .mv-status {
-        display: inline-block;
-        margin-left: auto;
-        border: 1px solid rgba(255,255,255,0.27);
-        background: rgba(255,255,255,0.12);
-        color: #FFFFFF;
-        border-radius: 999px;
-        padding: 0.3rem 0.7rem;
-        font-size: 0.72rem;
-        font-weight: 650;
-        letter-spacing: 0.04em;
+        margin-left: auto; border: 1px solid rgba(255,255,255,.27);
+        background: rgba(255,255,255,.12); color: #FFFFFF;
+        border-radius: 999px; padding: .3rem .7rem;
+        font-size: .72rem; font-weight: 650; letter-spacing: .04em;
     }
-
     .mv-hero h1 {
-        color: #FFFFFF !important;
-        font-size: clamp(1.8rem, 3.2vw, 2.65rem);
-        line-height: 1.12;
-        margin: 0 0 0.75rem 0;
-        max-width: 850px;
+        color: #FFFFFF !important; font-size: clamp(1.8rem, 3.2vw, 2.65rem);
+        line-height: 1.12; margin: 0 0 .75rem 0; max-width: 900px;
     }
-
     .mv-hero-copy {
-        color: #E2EFEE;
-        font-size: 1rem;
-        max-width: 900px;
+        color: #E2EFEE; font-size: 1rem; max-width: 940px;
         margin-bottom: 1.15rem;
     }
-
-    .mv-chip-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
+    .mv-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
     .mv-chip {
-        display: inline-block;
-        border-radius: 999px;
-        padding: 0.32rem 0.68rem;
-        background: rgba(255,255,255,0.13);
-        border: 1px solid rgba(255,255,255,0.18);
-        color: #F1FAF9;
-        font-size: 0.75rem;
-        font-weight: 600;
+        display: inline-block; border-radius: 999px; padding: .32rem .68rem;
+        background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.18);
+        color: #F1FAF9; font-size: .75rem; font-weight: 600;
     }
 
     .mv-section-kicker {
-        color: var(--mv-teal);
-        font-size: 0.72rem;
-        font-weight: 800;
-        letter-spacing: 0.13em;
-        text-transform: uppercase;
-        margin-bottom: 0.18rem;
+        color: var(--mv-teal); font-size: .72rem; font-weight: 800;
+        letter-spacing: .13em; text-transform: uppercase; margin-bottom: .18rem;
     }
-
     .mv-section-title {
-        color: var(--mv-ink);
-        font-size: 1.35rem;
-        line-height: 1.25;
-        font-weight: 760;
-        margin-bottom: 0.25rem;
+        color: var(--mv-ink); font-size: 1.35rem; line-height: 1.25;
+        font-weight: 760; margin-bottom: .25rem;
     }
-
     .mv-section-copy {
-        color: var(--mv-muted);
-        font-size: 0.91rem;
-        margin-bottom: 0.75rem;
+        color: var(--mv-muted); font-size: .91rem; margin-bottom: .75rem;
     }
-
-    .mv-card-title {
-        color: var(--mv-ink);
-        font-weight: 750;
-        font-size: 1rem;
-        margin-bottom: 0.2rem;
-    }
-
-    .mv-card-copy {
-        color: var(--mv-muted);
-        font-size: 0.86rem;
-        line-height: 1.5;
-    }
-
+    .mv-card-title { color: var(--mv-ink); font-weight: 750; font-size: 1rem; }
+    .mv-card-copy { color: var(--mv-muted); font-size: .86rem; line-height: 1.5; }
     .mv-step {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 1.65rem;
-        height: 1.65rem;
-        border-radius: 8px;
-        background: var(--mv-mint);
-        color: var(--mv-teal-dark);
-        font-size: 0.78rem;
-        font-weight: 800;
-        margin-right: 0.45rem;
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 1.65rem; height: 1.65rem; border-radius: 8px;
+        background: var(--mv-mint); color: var(--mv-teal-dark);
+        font-size: .78rem; font-weight: 800; margin-right: .45rem;
     }
-
     .mv-note {
-        background: #EAF3F4;
-        border-left: 4px solid var(--mv-teal);
-        border-radius: 0 10px 10px 0;
-        padding: 0.8rem 1rem;
-        color: #31515D;
-        font-size: 0.88rem;
-        line-height: 1.5;
+        background: #EAF3F4; border-left: 4px solid var(--mv-teal);
+        border-radius: 0 10px 10px 0; padding: .8rem 1rem;
+        color: #31515D; font-size: .88rem; line-height: 1.5;
     }
+    .mv-info-card {
+        height: 100%; background: #FFFFFF; border: 1px solid var(--mv-line);
+        border-radius: 13px; padding: .95rem 1rem;
+        box-shadow: 0 3px 12px rgba(24,59,78,.035);
+    }
+    .mv-info-label {
+        color: var(--mv-muted); font-size: .72rem; font-weight: 750;
+        letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem;
+    }
+    .mv-info-value { color: var(--mv-ink); font-size: 1rem; font-weight: 800; }
+    .mv-info-caption { color: var(--mv-muted); font-size: .78rem; margin-top: .2rem; }
 
-    .mv-footer {
-        color: #70838B;
-        font-size: 0.78rem;
-        text-align: center;
-        padding: 1rem 0 0.25rem 0;
+    .mv-kpi-card {
+        background: #FFFFFF; border: 1px solid var(--mv-line);
+        border-radius: 13px; padding: 1rem 1.15rem; min-height: 112px;
+        box-shadow: 0 3px 12px rgba(24,59,78,.045);
     }
+    .mv-kpi-label {
+        color: #607681 !important; font-size: .77rem; font-weight: 750;
+        letter-spacing: .055em; text-transform: uppercase; margin-bottom: .35rem;
+    }
+    .mv-kpi-value {
+        color: #183B4E !important; font-size: clamp(1.8rem, 3vw, 2.25rem);
+        line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums;
+    }
+    .mv-kpi-caption { color: #607681 !important; font-size: .76rem; margin-top: .3rem; }
+
+    .mv-flow {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: .5rem; background: #FFFFFF; border: 1px solid var(--mv-line);
+        border-radius: 13px; padding: .9rem 1rem; margin: .6rem 0 1rem 0;
+    }
+    .mv-flow-node { flex: 1; text-align: center; color: var(--mv-ink); }
+    .mv-flow-node strong { display: block; font-size: .85rem; }
+    .mv-flow-node span { display: block; color: var(--mv-muted); font-size: .73rem; }
+    .mv-flow-arrow { color: var(--mv-teal); font-weight: 900; font-size: 1.1rem; }
 
     div[data-testid="stFileUploader"] {
-        background: #FFFFFF;
-        border: 1px dashed #B9CFD0;
-        border-radius: 13px;
-        padding: 0.65rem;
+        background: #FFFFFF; border: 1px dashed #B9CFD0;
+        border-radius: 13px; padding: .65rem;
     }
-
-    div[data-testid="stFileUploader"] section {
-        border: 0;
-    }
+    div[data-testid="stFileUploader"] section { border: 0; }
 
     div[data-testid="stButton"] > button,
     div[data-testid="stDownloadButton"] > button {
-        border-radius: 10px;
-        font-weight: 700;
-        min-height: 2.65rem;
-        transition: all 0.15s ease-in-out;
+        border-radius: 10px; font-weight: 700; min-height: 2.65rem;
+        transition: all .15s ease-in-out;
     }
-
     div[data-testid="stButton"] > button[kind="primary"] {
-        background: var(--mv-teal);
-        border: 1px solid var(--mv-teal);
-        color: #FFFFFF;
+        background: var(--mv-teal); border: 1px solid var(--mv-teal); color: #FFFFFF;
     }
-
     div[data-testid="stButton"] > button[kind="primary"]:hover {
-        background: var(--mv-teal-dark);
-        border-color: var(--mv-teal-dark);
+        background: var(--mv-teal-dark); border-color: var(--mv-teal-dark);
     }
 
-    /* Tarjetas de métricas: contraste explícito para evitar valores blancos
-       sobre tarjetas blancas en distintos temas/versiones de Streamlit. */
-    .mv-kpi-card {
-        background: #FFFFFF;
-        border: 1px solid var(--mv-line);
-        border-radius: 13px;
-        padding: 1rem 1.15rem;
-        min-height: 112px;
-        box-shadow: 0 3px 12px rgba(24, 59, 78, 0.045);
-    }
-
-    .mv-kpi-label {
-        color: #607681 !important;
-        font-size: 0.77rem;
-        font-weight: 750;
-        letter-spacing: 0.055em;
-        text-transform: uppercase;
-        margin-bottom: 0.35rem;
-    }
-
-    .mv-kpi-value {
-        color: #183B4E !important;
-        font-size: clamp(1.8rem, 3vw, 2.25rem);
-        line-height: 1.15;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .mv-kpi-caption {
-        color: #607681 !important;
-        font-size: 0.76rem;
-        margin-top: 0.3rem;
-    }
-
-    /* -----------------------------------------------------------------
-       Pestañas de resultados: botones definidos y alto contraste.
-       Se cubren los selectores BaseWeb actuales y el atributo role=tab
-       para mantener compatibilidad con distintas versiones de Streamlit.
-       ----------------------------------------------------------------- */
     div[data-testid="stTabs"] [data-baseweb="tab-list"],
     div[data-testid="stTabs"] [role="tablist"] {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        gap: 0.55rem !important;
-        border-bottom: 0 !important;
-        background: transparent !important;
-        padding: 0.2rem 0 0.65rem 0 !important;
+        display: flex !important; flex-wrap: wrap !important; gap: .55rem !important;
+        border-bottom: 0 !important; background: transparent !important;
+        padding: .2rem 0 .65rem 0 !important;
     }
-
     div[data-testid="stTabs"] button[data-baseweb="tab"],
     div[data-testid="stTabs"] button[role="tab"] {
-        color: #183B4E !important;
-        background: #FFFFFF !important;
-        border: 1px solid #C8D8DC !important;
-        border-radius: 11px !important;
-        font-weight: 750 !important;
-        padding: 0.68rem 1.05rem !important;
-        min-height: 2.75rem !important;
-        opacity: 1 !important;
-        box-shadow: 0 2px 7px rgba(24, 59, 78, 0.06) !important;
-        transition: background 0.15s ease, border-color 0.15s ease,
-                    color 0.15s ease, box-shadow 0.15s ease !important;
+        color: #183B4E !important; background: #FFFFFF !important;
+        border: 1px solid #C8D8DC !important; border-radius: 11px !important;
+        font-weight: 750 !important; padding: .68rem 1.05rem !important;
+        min-height: 2.75rem !important; opacity: 1 !important;
+        box-shadow: 0 2px 7px rgba(24,59,78,.06) !important;
     }
-
     div[data-testid="stTabs"] button[data-baseweb="tab"] *,
-    div[data-testid="stTabs"] button[data-baseweb="tab"] p,
-    div[data-testid="stTabs"] button[data-baseweb="tab"] span,
-    div[data-testid="stTabs"] button[role="tab"] *,
-    div[data-testid="stTabs"] button[role="tab"] p,
-    div[data-testid="stTabs"] button[role="tab"] span {
-        color: #183B4E !important;
-        opacity: 1 !important;
-        font-weight: 750 !important;
+    div[data-testid="stTabs"] button[role="tab"] * {
+        color: #183B4E !important; opacity: 1 !important; font-weight: 750 !important;
     }
-
     div[data-testid="stTabs"] button[data-baseweb="tab"]:hover,
     div[data-testid="stTabs"] button[role="tab"]:hover {
-        color: #11665F !important;
-        background: #E3F1EF !important;
-        border-color: #8CBDB6 !important;
-        box-shadow: 0 3px 9px rgba(22, 124, 117, 0.11) !important;
+        background: #E3F1EF !important; border-color: #8CBDB6 !important;
     }
-
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:hover *,
-    div[data-testid="stTabs"] button[role="tab"]:hover * {
-        color: #11665F !important;
-    }
-
     div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"],
     div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-        color: #FFFFFF !important;
-        background: #167C75 !important;
+        color: #FFFFFF !important; background: #167C75 !important;
         border-color: #167C75 !important;
-        box-shadow: 0 4px 10px rgba(22, 124, 117, 0.19) !important;
     }
-
     div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] *,
-    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p,
-    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] span,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] *,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
-    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+    div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] * {
         color: #FFFFFF !important;
-    }
-
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus,
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:focus-visible,
-    div[data-testid="stTabs"] button[role="tab"]:focus,
-    div[data-testid="stTabs"] button[role="tab"]:focus-visible {
-        outline: 2px solid #167C75 !important;
-        outline-offset: 2px !important;
-    }
-
-    /* Oculta el subrayado nativo: el estado activo se distingue por color. */
-    div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
-        display: none !important;
     }
 
     div[data-testid="stDataFrame"] {
-        border: 1px solid var(--mv-line);
-        border-radius: 12px;
-        overflow: hidden;
+        border: 1px solid var(--mv-line); border-radius: 12px; overflow: hidden;
+    }
+    div[data-testid="stAlert"] { border-radius: 11px; }
+    .mv-footer {
+        color: #70838B; font-size: .78rem; text-align: center;
+        padding: 1rem 0 .25rem 0;
     }
 
-    div[data-testid="stAlert"] {
-        border-radius: 11px;
+    /* Ajustes exclusivos de impresión: el sitio interactivo no cambia. */
+    @media print {
+        @page { size: A4; margin: 12mm; }
+        .stApp { background: #FFFFFF !important; }
+        [data-testid="stHeader"], [data-testid="stToolbar"],
+        [data-testid="stStatusWidget"], [data-testid="stSidebar"],
+        [data-testid="stFileUploader"] button,
+        [data-testid="stButton"], [data-testid="stDownloadButton"] {
+            display: none !important;
+        }
+        .block-container {
+            max-width: 100% !important; padding: 0 !important;
+        }
+        .mv-hero, .mv-note, .mv-info-card, .mv-kpi-card,
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .mv-hero { padding: 18px 22px !important; }
+        .mv-hero h1 { font-size: 23px !important; }
+        .mv-hero-copy { font-size: 10pt !important; }
+        .mv-section-title { font-size: 15pt !important; }
+        .mv-section-copy { font-size: 9pt !important; }
+        .mv-flow { break-inside: avoid !important; }
+        img { max-width: 100% !important; height: auto !important; }
+        [data-testid="stTabs"] [role="tablist"] { display: none !important; }
+        [data-testid="stTabs"] [data-baseweb="tab-panel"] {
+            display: block !important;
+        }
+        .mv-footer { padding-top: 10px !important; }
     }
 
     @media (max-width: 700px) {
-        .block-container {
-            padding-top: 1rem;
-            padding-left: 1rem;
-            padding-right: 1rem;
-        }
-        .mv-hero {
-            padding: 1.4rem;
-            border-radius: 16px;
-        }
-        .mv-status {
-            display: none;
-        }
+        .block-container { padding: 1rem 1rem 2rem 1rem; }
+        .mv-hero { padding: 1.4rem; border-radius: 16px; }
+        .mv-status { display: none; }
+        .mv-flow { flex-wrap: wrap; }
     }
     </style>
     """,
@@ -429,13 +306,10 @@ st.markdown(
 
 
 # -----------------------------------------------------------------------------
-# Utilidades de aplicación
+# Utilidades
 # -----------------------------------------------------------------------------
 
-@st.cache_resource(
-    max_entries=1,
-    show_spinner="Cargando arquitectura y pesos del modelo...",
-)
+@st.cache_resource(max_entries=1, show_spinner="Cargando arquitectura y pesos del modelo...")
 def cached_model(task: str, checkpoint_path: str):
     """Mantiene una instancia del modelo en memoria entre interacciones."""
     device = torch.device("cpu")
@@ -467,6 +341,16 @@ def section_heading(number: str, eyebrow: str, title: str, description: str) -> 
     )
 
 
+def info_card(label: str, value: str, caption: str = "") -> str:
+    return (
+        '<div class="mv-info-card">'
+        f'<div class="mv-info-label">{label}</div>'
+        f'<div class="mv-info-value">{value}</div>'
+        f'<div class="mv-info-caption">{caption}</div>'
+        '</div>'
+    )
+
+
 # -----------------------------------------------------------------------------
 # Encabezado principal
 # -----------------------------------------------------------------------------
@@ -481,15 +365,16 @@ st.markdown(
         </div>
         <h1>Segmentación automatizada de imágenes de meibografía</h1>
         <div class="mv-hero-copy">
-            Herramienta académica para generar y evaluar máscaras de estructuras
-            glandulares y de la región palpebral en imágenes infrarrojas,
-            mediante Autoencoders Variacionales Condicionados.
+            Plataforma académica para generar e inspeccionar máscaras de estructuras
+            glandulares y de la región palpebral en imágenes infrarrojas, mediante
+            Autoencoders Variacionales Condicionados (CVAE).
         </div>
         <div class="mv-chip-row">
             <span class="mv-chip">Deep learning</span>
             <span class="mv-chip">Meibografía infrarroja</span>
             <span class="mv-chip">Segmentación glandular</span>
             <span class="mv-chip">Segmentación palpebral</span>
+            <span class="mv-chip">Evaluación cuantitativa</span>
         </div>
     </section>
     """,
@@ -499,16 +384,28 @@ st.markdown(
 st.markdown(
     """
     <div class="mv-note">
-        <strong>Alcance experimental.</strong> Los resultados corresponden a una
-        herramienta académica de análisis de imágenes. No constituyen un
-        diagnóstico médico y deben interpretarse junto con la revisión de la
-        imagen y de la máscara generada.
+        <strong>Alcance experimental.</strong> Esta aplicación constituye un
+        prototipo académico para el análisis y la segmentación de imágenes.
+        Sus resultados no constituyen un diagnóstico médico ni sustituyen la
+        valoración de un profesional; deben interpretarse mediante la inspección
+        de la imagen y de la máscara generada.
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-st.write("")
+st.markdown(
+    """
+    <div class="mv-flow">
+        <div class="mv-flow-node"><strong>01 · Entrada</strong><span>Meibografía y referencia opcional</span></div>
+        <div class="mv-flow-arrow">→</div>
+        <div class="mv-flow-node"><strong>02 · Inferencia</strong><span>Selección y ejecución del CVAE</span></div>
+        <div class="mv-flow-arrow">→</div>
+        <div class="mv-flow-node"><strong>03 · Salida</strong><span>Máscara, evaluación y exportación</span></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # -----------------------------------------------------------------------------
 # 1. Carga de imágenes
@@ -520,6 +417,16 @@ section_heading(
     "Cargar imágenes",
     "Incorpora una meibografía y, opcionalmente, su máscara de referencia experta.",
 )
+
+dim_col, format_col, reference_col = st.columns(3, gap="medium")
+with dim_col:
+    st.markdown(info_card("Dimensiones requeridas", "1280 × 640 px", "Ancho × alto"), unsafe_allow_html=True)
+with format_col:
+    st.markdown(info_card("Formatos admitidos", "PNG · JPG · TIFF", "Imagen en escala de grises durante el preprocesamiento"), unsafe_allow_html=True)
+with reference_col:
+    st.markdown(info_card("Máscara experta", "Opcional", "Necesaria para calcular Dice e IoU"), unsafe_allow_html=True)
+
+st.write("")
 
 col_img, col_ref = st.columns(2, gap="large")
 
@@ -556,9 +463,7 @@ reference_is_valid = uploaded_reference is None
 
 if uploaded_image is not None:
     try:
-        preview_image, preview_array, _ = prepare_meibography(
-            uploaded_image.getvalue()
-        )
+        preview_image, preview_array, _ = prepare_meibography(uploaded_image.getvalue())
         with col_img:
             st.image(
                 preview_image,
@@ -580,9 +485,7 @@ else:
 
 if uploaded_reference is not None:
     try:
-        ref_preview, ref_array_preview = prepare_reference_mask(
-            uploaded_reference.getvalue()
-        )
+        ref_preview, ref_array_preview = prepare_reference_mask(uploaded_reference.getvalue())
         reference_is_valid = True
         with col_ref:
             st.image(
@@ -599,14 +502,23 @@ if uploaded_reference is not None:
 else:
     with col_ref:
         st.info(
-            "Esta carga es opcional. Sin una máscara experta se genera la "
-            "segmentación, pero no se calculan Dice ni IoU."
+            "La máscara experta es opcional. Sin ella se genera la segmentación, "
+            "pero no se calculan Dice ni IoU."
         )
 
-st.caption(
-    "Condición de entrada: 1280 × 640 píxeles. La aplicación no redimensiona "
-    "automáticamente las imágenes ni las máscaras."
-)
+with st.expander("Condiciones y preparación de los datos de entrada"):
+    st.markdown(
+        """
+        - **Dimensiones:** 1280 × 640 píxeles (ancho × alto).
+        - **Formatos:** PNG, JPG/JPEG y TIFF.
+        - **Preprocesamiento:** conversión a escala de grises y normalización
+          de intensidades al intervalo `[0, 1]`.
+        - **Correspondencia:** la máscara de referencia, cuando se proporciona,
+          debe pertenecer a la misma meibografía.
+        - **Redimensionamiento:** la aplicación no modifica automáticamente
+          las dimensiones originales; los archivos incompatibles se rechazan.
+        """
+    )
 
 st.divider()
 
@@ -630,7 +542,6 @@ selected_config = MODEL_OPTIONS[selected_label]
 
 with st.container(border=True):
     model_col, status_col = st.columns([1.65, 1], gap="large")
-
     with model_col:
         st.markdown(
             f"<div class='mv-card-title'>{selected_config['icon']} "
@@ -641,6 +552,12 @@ with st.container(border=True):
             f"<div class='mv-card-copy'>{selected_config['description']}</div>",
             unsafe_allow_html=True,
         )
+        st.write("")
+        target_col, output_col = st.columns(2)
+        with target_col:
+            st.markdown(info_card("Objetivo anatómico", selected_config["target"]), unsafe_allow_html=True)
+        with output_col:
+            st.markdown(info_card("Producto de salida", selected_config["output"]), unsafe_allow_html=True)
 
     with status_col:
         st.markdown("**Estado de los datos**")
@@ -652,19 +569,22 @@ with st.container(border=True):
         if uploaded_reference is not None and reference_is_valid:
             st.success("Referencia disponible · evaluación activada")
         else:
-            st.caption("Sin referencia · solo se generará la máscara")
+            st.caption("Sin referencia válida · generación sin métricas de comparación")
 
-with st.expander("Consultar detalles metodológicos"):
+with st.expander("Consultar detalles metodológicos del modelo"):
     st.markdown(
-        "La generación utiliza el prior condicionado de forma determinista "
-        "(`z = μₚ`). Para la evaluación binaria, las máscaras "
-        f"se comparan utilizando un umbral de {THRESHOLD:.2f}."
+        f"""
+        **Modelo seleccionado:** {selected_config['version']} · {selected_config['target']}.
+
+        La generación utiliza el prior condicionado de forma determinista
+        (`z = μₚ`). Para la evaluación binaria, las máscaras se comparan
+        utilizando un umbral de **{THRESHOLD:.2f}**. La evaluación cuantitativa
+        solo se habilita cuando se proporciona una máscara de referencia válida.
+        """
     )
 
 image_bytes = uploaded_image.getvalue() if uploaded_image is not None else None
-reference_bytes = (
-    uploaded_reference.getvalue() if uploaded_reference is not None else None
-)
+reference_bytes = uploaded_reference.getvalue() if uploaded_reference is not None else None
 
 current_key = (
     make_result_key(image_bytes, reference_bytes, selected_config["task"])
@@ -701,11 +621,7 @@ with run_help_col:
 if run_clicked:
     try:
         with st.spinner("Procesando la meibografía con el modelo seleccionado..."):
-            # Reproduce el preprocesamiento usado durante el entrenamiento.
             gray_pil, original_normalized, X = prepare_meibography(image_bytes)
-
-            # La superposición implementada en inference.py usa intensidades
-            # de imagen en [0, 255]; se conserva por separado la imagen normalizada.
             original_uint8 = np.asarray(gray_pil, dtype=np.uint8).copy()
 
             reference = None
@@ -717,12 +633,7 @@ if run_clicked:
                 str(selected_config["checkpoint"]),
             )
 
-            prediction = generate_mask(
-                model,
-                X,
-                selected_config["task"],
-            )
-
+            prediction = generate_mask(model, X, selected_config["task"])
             metrics = (
                 calculate_metrics(reference, prediction, THRESHOLD)
                 if reference is not None
@@ -733,6 +644,7 @@ if run_clicked:
                 "key": current_key,
                 "task": selected_config["task"],
                 "model_label": selected_label,
+                "model_version": selected_config["version"],
                 "original": original_uint8,
                 "prediction": prediction,
                 "reference": reference,
@@ -746,9 +658,9 @@ if run_clicked:
 
     except FileNotFoundError as exc:
         st.error(
-            f"{exc}\n\n"
-            "Comprueba que el checkpoint correspondiente esté disponible en "
-            "la carpeta `weights/` del repositorio y reinicia la aplicación."
+            f"{exc}\n\nComprueba que el checkpoint correspondiente esté "
+            "disponible en la carpeta `weights/` del repositorio y reinicia "
+            "la aplicación."
         )
     except Exception as exc:
         st.exception(exc)
@@ -769,16 +681,23 @@ if result is not None and result.get("key") == current_key:
         "referencia, los indicadores de concordancia.",
     )
 
-    epoch_label = (
-        str(result["epoch"])
-        if result["epoch"] is not None
-        else "No registrada"
-    )
+    epoch_label = str(result["epoch"]) if result["epoch"] is not None else "No registrada"
+    latent_label = str(result["latent_dim"]) if result["latent_dim"] is not None else "No registrada"
 
     st.caption(
         f"Tarea: {result['model_label']}  ·  "
         "Entrada: 1280 × 640 píxeles"
     )
+
+    meta1, meta2, meta3, meta4 = st.columns(4, gap="medium")
+    with meta1:
+        st.markdown(info_card("Versión", result["model_version"], "Modelo seleccionado"), unsafe_allow_html=True)
+    with meta2:
+        st.markdown(info_card("Época", epoch_label, "Metadato del checkpoint"), unsafe_allow_html=True)
+    with meta3:
+        st.markdown(info_card("Dimensión latente", latent_label, "Metadato del checkpoint"), unsafe_allow_html=True)
+    with meta4:
+        st.markdown(info_card("Umbral", f"{THRESHOLD:.2f}", "Binarización de máscaras"), unsafe_allow_html=True)
 
     if result["metrics"] is not None:
         st.markdown("**Indicadores principales de concordancia**")
@@ -806,8 +725,9 @@ if result is not None and result.get("key") == current_key:
         with metric_note:
             st.markdown(
                 "<div class='mv-note'>"
-                "Comparación calculada con la máscara de referencia cargada. "
-                f"Umbral binario: {THRESHOLD:.2f}."
+                "Las métricas se calculan comparando la máscara generada con "
+                "la máscara de referencia cargada. "
+                f"Umbral binario aplicado: {THRESHOLD:.2f}."
                 "</div>",
                 unsafe_allow_html=True,
             )
@@ -818,22 +738,23 @@ if result is not None and result.get("key") == current_key:
         )
 
     binary = (result["prediction"] >= THRESHOLD).astype(np.uint8)
-    overlay = make_overlay(
-        result["original"],
-        result["prediction"],
-        THRESHOLD,
-    )
+    overlay = make_overlay(result["original"], result["prediction"], THRESHOLD)
 
     tab_segmentation, tab_evaluation, tab_downloads = st.tabs(
         ["Resultados visuales", "Evaluación y errores", "Descargar resultados"]
     )
 
     with tab_segmentation:
+        st.markdown(
+            "Visualización de la entrada y de la salida generada por el modelo. "
+            "La máscara binaria representa los píxeles que superan el umbral establecido."
+        )
         image_col, mask_col = st.columns(2, gap="large")
         with image_col:
             st.markdown("**Meibografía original**")
             st.image(
                 result["original"],
+                caption="Imagen de entrada en escala de grises",
                 clamp=True,
                 use_container_width=True,
             )
@@ -841,23 +762,26 @@ if result is not None and result.get("key") == current_key:
             st.markdown("**Máscara binaria generada**")
             st.image(
                 binary * 255,
+                caption=f"Máscara umbralizada · umbral = {THRESHOLD:.2f}",
                 clamp=True,
                 use_container_width=True,
             )
 
         st.markdown("**Superposición de la segmentación**")
-        st.image(
-            overlay,
-            use_container_width=True,
+        st.caption(
+            "La región resaltada en rojo corresponde a los píxeles positivos "
+            "identificados por el modelo."
         )
+        st.image(overlay, use_container_width=True)
 
         with st.expander("Consultar máscara continua"):
             st.caption(
-                "Salida probabilística del modelo antes de aplicar el umbral "
-                f"de binarización ({THRESHOLD:.2f})."
+                "Salida del modelo antes de aplicar el umbral de binarización. "
+                "Los valores representan intensidades normalizadas en [0, 1]."
             )
             st.image(
                 result["prediction"],
+                caption="Máscara continua generada",
                 clamp=True,
                 use_container_width=True,
             )
@@ -865,10 +789,11 @@ if result is not None and result.get("key") == current_key:
     with tab_evaluation:
         if result["reference"] is not None:
             reference = result["reference"]
-            comparison_map = make_error_map(
-                reference,
-                result["prediction"],
-                THRESHOLD,
+            comparison_map = make_error_map(reference, result["prediction"], THRESHOLD)
+
+            st.markdown(
+                "La evaluación compara la máscara generada con la referencia "
+                "experta después de aplicar el mismo umbral de binarización."
             )
 
             ref_col, error_col = st.columns(2, gap="large")
@@ -876,6 +801,7 @@ if result is not None and result.get("key") == current_key:
                 st.markdown("**Máscara de referencia**")
                 st.image(
                     reference,
+                    caption="Referencia experta",
                     clamp=True,
                     use_container_width=True,
                 )
@@ -883,14 +809,17 @@ if result is not None and result.get("key") == current_key:
                 st.markdown("**Mapa de concordancia y errores**")
                 st.image(
                     comparison_map,
+                    caption="Distribución espacial de TP, FP y FN",
                     use_container_width=True,
                 )
 
-            st.caption(
-                "Verde: verdaderos positivos (TP) · "
-                "Rojo: falsos positivos (FP) · "
-                "Azul: falsos negativos (FN)."
-            )
+            legend1, legend2, legend3 = st.columns(3, gap="small")
+            with legend1:
+                st.markdown(info_card("Verde · TP", "Verdaderos positivos", "Coincidencia positiva entre ambas máscaras"), unsafe_allow_html=True)
+            with legend2:
+                st.markdown(info_card("Rojo · FP", "Falsos positivos", "Predicción positiva sin correspondencia en la referencia"), unsafe_allow_html=True)
+            with legend3:
+                st.markdown(info_card("Azul · FN", "Falsos negativos", "Región de referencia no identificada por el modelo"), unsafe_allow_html=True)
 
             metrics = result["metrics"]
             st.markdown("**Conteo de píxeles por categoría**")
@@ -913,10 +842,26 @@ if result is not None and result.get("key") == current_key:
                 use_container_width=True,
             )
 
+            with st.expander("Interpretación de las métricas"):
+                st.markdown(
+                    r"""
+                    - **Dice:** cuantifica la similitud entre las regiones positivas
+                      de la máscara generada y la máscara de referencia.
+                    - **IoU:** expresa la proporción entre la intersección y la unión
+                      de ambas regiones.
+                    - **TP, FP y FN:** intervienen directamente en el cálculo de
+                      ambas métricas. **TN** representa los píxeles negativos
+                      correctamente identificados y se presenta como información
+                      complementaria.
+                    """
+                )
+                st.latex(r"\mathrm{Dice} = \frac{2TP}{2TP + FP + FN}")
+                st.latex(r"\mathrm{IoU} = \frac{TP}{TP + FP + FN}")
+
             st.caption(
                 "Dice e IoU se calcularon después de umbralizar ambas máscaras "
                 f"en {THRESHOLD:.2f}, siguiendo el criterio de evaluación "
-                "de los cuadernos."
+                "implementado en los cuadernos."
             )
         else:
             st.info(
@@ -939,7 +884,9 @@ if result is not None and result.get("key") == current_key:
                 file_name=f"mascara_{result['task']}_continua.png",
                 mime="image/png",
                 use_container_width=True,
+                help="Exporta la salida del modelo antes de la umbralización.",
             )
+            st.caption("Conserva los niveles de intensidad de la salida generada.")
         with download_col2:
             st.download_button(
                 "Descargar máscara binaria (PNG)",
@@ -947,7 +894,9 @@ if result is not None and result.get("key") == current_key:
                 file_name=f"mascara_{result['task']}_binaria.png",
                 mime="image/png",
                 use_container_width=True,
+                help="Exporta la máscara después de aplicar el umbral configurado.",
             )
+            st.caption("Contiene una representación binaria de la segmentación.")
 
         if result["reference"] is not None and result["metrics"] is not None:
             st.divider()
