@@ -39,8 +39,10 @@ MODEL_OPTIONS = {
         "task": "glandular",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_glandulas.pth",
         "description": (
-            "Generación de una máscara para identificar las estructuras "
-            "glandulares de Meibomio presentes en la meibografía."
+            "Generación de una máscara que identifica las estructuras "
+            "glandulares de Meibomio visibles en la meibografía infrarroja. "
+            "Esta tarea se entrenó con máscaras glandulares y se orienta a "
+            "delimitar las glándulas, no la totalidad de la región palpebral."
         ),
         "short_description": "Identificación de estructuras glandulares",
         "icon": "🧬",
@@ -52,8 +54,10 @@ MODEL_OPTIONS = {
         "task": "palpebral",
         "checkpoint": WEIGHTS_DIR / "cvae_mejor_modelo_parpado.pth",
         "description": (
-            "Generación de una máscara para delimitar la región palpebral "
-            "visible en la imagen infrarroja."
+            "Generación de una máscara que delimita la región palpebral "
+            "visible en la meibografía infrarroja. Esta tarea se entrenó con "
+            "máscaras palpebrales y no representa una segmentación individual "
+            "de las glándulas de Meibomio."
         ),
         "short_description": "Delimitación de la región palpebral",
         "icon": "👁️",
@@ -408,6 +412,92 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
+# Resultados experimentales del conjunto TEST
+# -----------------------------------------------------------------------------
+
+section_heading(
+    "00",
+    "Desempeño experimental",
+    "Referencia de los modelos en el conjunto TEST",
+    "Resultados agregados obtenidos durante la evaluación experimental de los "
+    "modelos finales. Se presentan como contexto previo al análisis de nuevas imágenes.",
+)
+
+st.markdown(
+    "Los valores corresponden al desempeño global sobre imágenes del conjunto "
+    "TEST y **no son predicciones de la imagen que se cargue a continuación**. "
+    "Las dos versiones resuelven tareas anatómicas diferentes; por tanto, sus "
+    "métricas no deben interpretarse como una comparación directa de superioridad."
+)
+
+test_v3, test_v4 = st.columns(2, gap="large")
+
+with test_v3:
+    with st.container(border=True):
+        st.markdown("### 🧬 V3 · Segmentación glandular")
+        st.caption("Conjunto TEST · 53 imágenes")
+        c1, c2 = st.columns(2, gap="small")
+        with c1:
+            st.markdown(
+                "<div class='mv-kpi-card'><div class='mv-kpi-label'>Dice medio</div>"
+                "<div class='mv-kpi-value'>0.7846</div><div class='mv-kpi-caption'>± 0.0630 (DE)</div></div>",
+                unsafe_allow_html=True,
+            )
+        with c2:
+            st.markdown(
+                "<div class='mv-kpi-card'><div class='mv-kpi-label'>IoU medio</div>"
+                "<div class='mv-kpi-value'>0.6498</div><div class='mv-kpi-caption'>± 0.0820 (DE)</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.caption("Área positiva: referencia 5.6023 % · generada 6.0273 % · diferencia +0.4250 puntos porcentuales.")
+        with st.expander("Estadísticos adicionales de V3"):
+            st.dataframe(
+                {
+                    "Estadístico": ["Mediana Dice", "Mínimo Dice", "Máximo Dice", "Mediana IoU", "Mínimo IoU", "Máximo IoU"],
+                    "Valor": [0.792959, 0.587756, 0.873582, 0.656944, 0.416186, 0.775539],
+                }, hide_index=True, use_container_width=True
+            )
+
+with test_v4:
+    with st.container(border=True):
+        st.markdown("### 👁️ V4 · Segmentación palpebral")
+        st.caption("Conjunto TEST · 50 imágenes")
+        c1, c2 = st.columns(2, gap="small")
+        with c1:
+            st.markdown(
+                "<div class='mv-kpi-card'><div class='mv-kpi-label'>Dice medio</div>"
+                "<div class='mv-kpi-value'>0.9524</div><div class='mv-kpi-caption'>± 0.0220 (DE)</div></div>",
+                unsafe_allow_html=True,
+            )
+        with c2:
+            st.markdown(
+                "<div class='mv-kpi-card'><div class='mv-kpi-label'>IoU medio</div>"
+                "<div class='mv-kpi-value'>0.9099</div><div class='mv-kpi-caption'>± 0.0395 (DE)</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.caption("Área positiva: referencia 17.6838 % · generada 17.8691 % · diferencia +0.1853 puntos porcentuales.")
+        with st.expander("Estadísticos adicionales de V4"):
+            st.dataframe(
+                {
+                    "Estadístico": ["Mediana Dice", "Mínimo Dice", "Máximo Dice", "Mediana IoU", "Mínimo IoU", "Máximo IoU"],
+                    "Valor": [0.957755, 0.886596, 0.984777, 0.918934, 0.796293, 0.970010],
+                }, hide_index=True, use_container_width=True
+            )
+
+with st.expander("Cómo interpretar estos resultados y sus límites"):
+    st.markdown(
+        """
+        - **Dice** e **IoU** resumen el solapamiento entre las máscaras generadas y las referencias del conjunto TEST.
+        - La desviación estándar (DE) describe la dispersión de los resultados entre imágenes; no es un intervalo de confianza.
+        - Los valores agregados no establecen un umbral universal de aceptación para estudios de meibografía. La idoneidad depende del objetivo, los datos, el protocolo de anotación y el uso previsto.
+        - V3 segmenta estructuras glandulares y V4 delimita la región palpebral. Al tratarse de objetivos anatómicos distintos, no debe concluirse que una versión es intrínsecamente mejor por presentar métricas mayores.
+        - Estos resultados proceden de la evaluación experimental del proyecto y no constituyen validación clínica ni garantizan el mismo desempeño en datos externos.
+        """
+    )
+
+st.divider()
+
+# -----------------------------------------------------------------------------
 # 1. Carga de imágenes
 # -----------------------------------------------------------------------------
 
@@ -513,8 +603,11 @@ with st.expander("Condiciones y preparación de los datos de entrada"):
         - **Formatos:** PNG, JPG/JPEG y TIFF.
         - **Preprocesamiento:** conversión a escala de grises y normalización
           de intensidades al intervalo `[0, 1]`.
-        - **Correspondencia:** la máscara de referencia, cuando se proporciona,
-          debe pertenecer a la misma meibografía.
+        - **Correspondencia:** la máscara de referencia debe corresponder a la
+          misma meibografía, representar la tarea anatómica seleccionada
+          (glandular para V3 o palpebral para V4) y estar espacialmente alineada
+          con la imagen. Tener las mismas dimensiones no garantiza por sí solo
+          que la correspondencia sea correcta.
         - **Redimensionamiento:** la aplicación no modifica automáticamente
           las dimensiones originales; los archivos incompatibles se rechazan.
         """
@@ -576,10 +669,15 @@ with st.expander("Consultar detalles metodológicos del modelo"):
         f"""
         **Modelo seleccionado:** {selected_config['version']} · {selected_config['target']}.
 
-        La generación utiliza el prior condicionado de forma determinista
-        (`z = μₚ`). Para la evaluación binaria, las máscaras se comparan
-        utilizando un umbral de **{THRESHOLD:.2f}**. La evaluación cuantitativa
-        solo se habilita cuando se proporciona una máscara de referencia válida.
+        El CVAE integra un codificador posterior, un prior condicionado por la
+        imagen y un decodificador que genera la máscara. Durante la inferencia,
+        la salida se obtiene de forma determinista utilizando la media del prior
+        (`z = μₚ`), sin muestreo aleatorio. Para la evaluación binaria, la máscara
+        generada y la referencia se umbralizan con **{THRESHOLD:.2f}**.
+
+        La evaluación cuantitativa solo se habilita cuando se proporciona una
+        máscara de referencia válida. Esta debe pertenecer a la misma imagen,
+        corresponder a la tarea anatómica seleccionada y estar espacialmente alineada.
         """
     )
 
@@ -595,7 +693,7 @@ current_key = (
 can_run = (
     image_bytes is not None
     and preview_image is not None
-    and reference_is_valid
+    and (uploaded_reference is None or reference_is_valid)
 )
 
 if uploaded_reference is not None and not reference_is_valid:
@@ -621,7 +719,7 @@ with run_help_col:
 if run_clicked:
     try:
         with st.spinner("Procesando la meibografía con el modelo seleccionado..."):
-            gray_pil, original_normalized, X = prepare_meibography(image_bytes)
+            gray_pil, _, X = prepare_meibography(image_bytes)
             original_uint8 = np.asarray(gray_pil, dtype=np.uint8).copy()
 
             reference = None
@@ -823,6 +921,21 @@ if result is not None and result.get("key") == current_key:
 
             metrics = result["metrics"]
             st.markdown("**Conteo de píxeles por categoría**")
+            count_cols = st.columns(4, gap="small")
+            count_items = [
+                ("TP", metrics["tp"], "Verdaderos positivos"),
+                ("FP", metrics["fp"], "Falsos positivos"),
+                ("FN", metrics["fn"], "Falsos negativos"),
+                ("TN", metrics["tn"], "Verdaderos negativos"),
+            ]
+            for count_col, (count_label, count_value, count_caption) in zip(count_cols, count_items):
+                with count_col:
+                    st.markdown(
+                        f"<div class='mv-kpi-card'><div class='mv-kpi-label'>{count_label}</div>"
+                        f"<div class='mv-kpi-value' style='font-size:1.45rem'>{count_value:,}</div>"
+                        f"<div class='mv-kpi-caption'>{count_caption}</div></div>",
+                        unsafe_allow_html=True,
+                    )
             st.dataframe(
                 {
                     "Componente": [
